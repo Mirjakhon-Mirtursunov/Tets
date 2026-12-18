@@ -6,6 +6,7 @@ import { io, type Socket } from 'socket.io-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { View } from '../src/model'
 import type { ClientEvents, Room, ServerEvents, Session } from '../src/protocol'
+import { listenViews } from '../src/protocol'
 import { attachMatches } from '../src/server/matches'
 
 type Client = Socket<ServerEvents, ClientEvents>
@@ -25,7 +26,7 @@ class Guest {
   constructor(readonly socket: Client) {
     socket.on('session', s => { this.session = s })
     socket.on('room', r => { this.room = r })
-    socket.on('state', s => { this.view = s; this.ticks.push(s.tick) })
+    listenViews(socket, s => { this.view = s; this.ticks.push(s.tick) })
     socket.on('problem', reason => this.errors.push(reason))
     socket.on('left', reason => this.exits.push(reason))
   }
@@ -125,8 +126,17 @@ describe('private matches over Socket.IO', () => {
     expect(other.view!.winner).toBe(2)
     other.socket.emit('rematch')
     await wait(() => other.room?.phase === 'lobby')
+    other.socket.emit('setup', { map: 'narrows' })
+    other.socket.emit('addAI', 'hard')
+    await wait(() => other.room?.seats.length === 3)
     other.socket.emit('start')
     await wait(() => !other.view!.finished && other.view!.tick > 0)
+    expect(other.view!.board.id).toBe('narrows')
+    expect(other.view!.fog).toHaveLength(other.view!.board.size ** 2)
+    other.socket.emit('pause', true)
+    other.socket.emit('surrender')
+    await wait(() => !other.room!.paused && other.view!.players[0].defeated)
+    expect(other.view!.finished).toBe(false)
     other.socket.emit('leave')
     await wait(() => other.exits.length)
     expect(other.exits[0]).toBe('')
@@ -149,6 +159,51 @@ describe('private matches over Socket.IO', () => {
     await wait(() => replacement.exits.length)
     guest.socket.emit('rematch')
     await wait(() => guest.room?.seats.length === 1)
+  })
+
+  it('shares co-op vision but keeps control of allied armies separate', async () => {
+    const connect = await server()
+    const [host, ally] = await Promise.all([connect(), connect()])
+    const code = await host.create()
+    host.socket.emit('setup', { map: 'narrows', mode: 'coop' })
+    host.socket.emit('addAI', 'hard')
+    await wait(() => host.room?.seats[1]?.ai === 'hard')
+    await ally.join(code)
+    expect(ally.session!.id).toBe(2)
+    ally.socket.emit('ready', true)
+    await wait(() => host.room?.seats[2]?.ready)
+    host.socket.emit('start')
+    await wait(() => ally.view?.tick)
+    const halls = ally.view!.entities.filter(e => e.kind === 'hall')
+    expect(halls.map(e => e.owner)).toEqual([0, 2])
+    expect(ally.view!.players.map(p => p.team)).toEqual([1, 2, 1])
+    await ally.problem(() => ally.socket.emit('order', {
+      type: 'train', id: halls[0].id, kind: 'worker',
+    }))
+    const workers = ally.view!.entities.filter(e => e.kind === 'worker')
+    await ally.problem(() => ally.socket.emit('order', {
+      type: 'hold', ids: workers.map(w => w.id),
+    }))
+    host.socket.emit('surrender')
+    await wait(() => ally.view?.players[0].defeated)
+    expect(ally.view!.finished).toBe(false)
+    ally.socket.emit('surrender')
+    await wait(() => host.view?.finished)
+    expect(host.view!.winner).toBe(2)
+  })
+
+  it('accepts only one connected controller per seat, even after a fast page reload', async () => {
+    const connect = await server()
+    const [first, next] = await Promise.all([connect(), connect()])
+    await first.create(true)
+    next.socket.emit('resume', first.session!)
+    await wait(() => next.room && first.exits.length)
+    await first.problem(() => first.socket.emit('start'), /Join/)
+    next.socket.emit('start')
+    await wait(() => next.view?.tick)
+    expect(first.view).toBeUndefined()
+    await first.problem(() => first.socket.emit('surrender'), /Join/)
+    expect(next.view!.finished).toBe(false)
   })
 
   it('runs eight human armies, filters views and checks command authority after reconnection', async () => {

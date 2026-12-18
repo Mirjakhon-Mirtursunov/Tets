@@ -1,3 +1,4 @@
+import type { Socket } from 'socket.io-client'
 import type { Command, Difficulty, Faction, MapId, Participant, View } from './model'
 
 /** Only the holder receives a Session. Never include the token in a Room. */
@@ -69,7 +70,34 @@ export interface ServerEvents {
   session: (session: Session) => void
   room: (room: Room) => void
   state: (state: View) => void
+  frame: (state: Frame) => void
   problem: (reason: string) => void
   /** Empty on voluntary exit, otherwise a message about losing this seat. */
   left: (reason: string) => void
+}
+
+/** The board is immutable throughout a match. Start, resume and finish packets
+ * include it. Every intervening packet carries a full replacement for all
+ * dynamic fields, so dropping one cannot corrupt later views. */
+export type Frame = Omit<View, 'board'>
+
+export function listenViews(socket: Socket<ServerEvents, ClientEvents>, receive: (view: View) => void) {
+  let board: View['board'] | undefined
+  function state(v: View) {
+    board = v.board
+    receive(v)
+  }
+  function frame(v: Frame) {
+    if (board) receive({ ...v, board })
+  }
+  function reset() { board = undefined }
+  socket.on('state', state)
+  socket.on('frame', frame)
+  socket.on('left', reset)
+  return () => {
+    socket.off('state', state)
+    socket.off('frame', frame)
+    socket.off('left', reset)
+    reset()
+  }
 }

@@ -56,3 +56,23 @@ The app expects to be served at the domain root. No separate frontend origin, da
 ## Verify a host
 
 Run `npm test` to run the Vitest suite. The network tests use temporary loopback ports and exercise eight independent clients, filtered views, ownership checks, session expiry and lobby permissions. For a manual check after deployment, join the same lobby from two different browsers, ready up, give a unit an order, reload one tab, and check that the right army returns. Finish by surrendering one side and returning to the lobby.
+
+## Bandwidth and performance
+
+The server simulates 10 ticks per second. It sends each seat a reliable map and full view on start, reconnect and match end. During play, each compressed update replaces all dynamic data visible to that seat. The server can skip a frame on a busy connection without breaking subsequent updates. Coordinate rounding applies only to network copies.
+
+Two local trials on Node 26.15.1 used eight independent WebSocket clients in a four-versus-four battle on The Broken Crown. Each trial lasted 12.8 seconds. All eight armies marched toward the center simultaneously. The crowded trial started with 44 extra melee and ranged units per seat to exercise large battles.
+
+| Trial | Average server upload | Busiest 3.2 s interval | Updates per second per seat | Skipped updates |
+| --- | ---: | ---: | ---: | ---: |
+| 56 starting units | 51.1 kB/s | 55.0 kB/s | 9.92 | 0 |
+| 408 units in a synthetic battle | 388.8 kB/s | 493.1 kB/s | 9.93 | 0 |
+
+The upload figures combine all eight connections. The busiest measured interval used about 3.95 Mbit/s. These samples include compressed WebSocket traffic. They exclude initial game asset downloads, TLS, proxy overhead and internet latency. Actual demand varies with visibility, unit counts, WebSocket compression support and network conditions. Allow headroom for more intense battles and simultaneous page loads.
+
+Reproduce either trial locally after installing dependencies. The benchmark binds a temporary loopback port and exits on completion.
+
+```sh
+npx tsx tests/network-profile.ts
+npx tsx tests/network-profile.ts --stress
+```

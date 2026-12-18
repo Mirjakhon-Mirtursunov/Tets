@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { Server as HttpServer } from 'node:http'
 import { Server, type Socket } from 'socket.io'
-import type { ClientEvents, Room, Seat, ServerEvents } from '../protocol'
+import type { Command, Point, View } from '../model'
+import type { ClientEvents, Frame, Room, Seat, ServerEvents } from '../protocol'
 import { Game } from '../sim/game'
 import {
   Rejected, addAI, check, configure, hostOnly, joinRoom, kickable, makeRoom, matchConfig,
@@ -29,6 +30,22 @@ function announce(match: Match) {
   for (const { peer } of match.links.values()) peer?.emit('room', match.room)
 }
 
+// A thousandth of a tile is subpixel at every zoom level. Keep full precision
+// in the simulation and trim only positions in the disposable network copy.
+const short = (n: number) => Math.round(n * 1000) / 1000
+function point({ x, y }: Point) {
+  return { x: short(x), y: short(y) }
+}
+
+function frame({ board, ...view }: View): Frame {
+  view.entities = view.entities.map(e => {
+    if (Number.isInteger(e.x) && Number.isInteger(e.y) && !e.destination) return e
+    return { ...e, ...point(e), destination: e.destination && point(e.destination) }
+  })
+  view.effects = view.effects.map(e => ({ ...e, ...point(e), from: e.from && point(e.from) }))
+  return view
+}
+
 function snapshot(match: Match, reliable: boolean) {
   const game = match.game
   if (!game) return
@@ -36,7 +53,7 @@ function snapshot(match: Match, reliable: boolean) {
     if (!peer) continue
     // Full views replace each other. Don't build up a backlog on a slow connection.
     if (reliable) peer.emit('state', game.view(seat.id))
-    else if (peer.conn.transport.writable) peer.volatile.emit('state', game.view(seat.id))
+    else if (peer.conn.transport.writable) peer.volatile.emit('frame', frame(game.view(seat.id)))
   }
 }
 
@@ -84,11 +101,11 @@ function defaultOrigin(origin: string | undefined, host: string | undefined) {
 }
 
 /** One process owns the matches, connections and fixed-step simulation clock. */
-export function attachMatches(http: HttpServer, graceMs = 120_000) {
+export function attachMatches(http: HttpServer, graceMs = 120_000, Simulation = Game) {
   const io = new Server<ClientEvents, ServerEvents, never, { link?: Link }>(http, {
     serveClient: false,
     maxHttpBufferSize: 16_384,
-    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 3 } },
+    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 6 } },
     allowRequest: (req, done) => done(null, defaultOrigin(req.headers.origin, req.headers.host)),
   })
   const matches = new Map<string, Match>()
@@ -239,7 +256,7 @@ export function attachMatches(http: HttpServer, graceMs = 120_000) {
 
     peer.on('start', handle(() => {
       const match = hosted()
-      match.game = new Game(matchConfig(match.room))
+      match.game = new Simulation(matchConfig(match.room))
       match.room.phase = 'playing'
       announce(match)
       snapshot(match, true)
@@ -254,7 +271,7 @@ export function attachMatches(http: HttpServer, graceMs = 120_000) {
       announce(match)
     }))
 
-    peer.on('order', handle(order => {
+    function execute(order: Command) {
       const { match, seat } = member()
       const { game, room } = match
       check(game && room.phase === 'playing', 'No active match.')
@@ -262,17 +279,15 @@ export function attachMatches(http: HttpServer, graceMs = 120_000) {
       check(!room.paused || order.type === 'surrender', 'Resume the match to issue orders.')
       const reason = game.command(seat.id, order)
       if (reason) throw new Rejected(reason)
-      finishIfNeeded(match)
-    }))
+      if (!finishIfNeeded(match) && room.paused) {
+        // A solo player can surrender while other teams are still fighting.
+        room.paused = false
+        announce(match)
+      }
+    }
 
-    peer.on('surrender', handle(() => {
-      const { match, seat } = member()
-      const { game, room } = match
-      check(game && room.phase === 'playing', 'No active match.')
-      const reason = game.command(seat.id, { type: 'surrender' })
-      if (reason) throw new Rejected(reason)
-      finishIfNeeded(match)
-    }))
+    peer.on('order', handle(execute))
+    peer.on('surrender', handle(() => execute({ type: 'surrender' })))
 
     peer.on('rematch', handle(() => {
       const match = hosted()

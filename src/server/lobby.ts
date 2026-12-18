@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto'
-import type { Difficulty, Faction, MapId, MatchConfig } from '../model'
+import { FACTIONS } from '../catalog'
+import type { Difficulty, MapId, MatchConfig } from '../model'
 import type { Configure, Create, Identity, Mode, Room, Seat, Setup } from '../protocol'
 import { MAPS } from '../sim/maps'
 
-const factions: Faction[] = ['vale', 'forge', 'tide', 'veil']
 const difficulties: Difficulty[] = ['easy', 'normal', 'hard']
 const modes: Mode[] = ['ffa', 'teams', 'coop']
 
@@ -29,7 +29,7 @@ function validateIdentity(identity: Identity): Identity {
   const name = identity.name.trim()
   check(name.length && Array.from(name).length <= 24 && !/[<>&"'\p{C}]/u.test(name),
     'Use 1–24 characters without markup or control characters.')
-  check(factions.includes(identity.faction), 'Choose a civilization.')
+  check(FACTIONS.includes(identity.faction), 'Choose a civilization.')
   return { name, faction: identity.faction }
 }
 
@@ -75,7 +75,7 @@ export function joinRoom(room: Room, identity: Identity) {
 export function addAI(room: Room, difficulty: Difficulty) {
   check(difficulties.includes(difficulty), 'Unknown difficulty.')
   const used = new Set(room.seats.map(seat => seat.faction))
-  const faction = factions.find(f => !used.has(f)) ?? factions[room.seats.length % factions.length]
+  const faction = FACTIONS.find(f => !used.has(f)) ?? FACTIONS[room.seats.length % FACTIONS.length]
   const names = ['Aster', 'Bryn', 'Corvin', 'Dara', 'Elric', 'Fen', 'Galen', 'Hazel']
   const name = names.find(n => !room.seats.some(seat => seat.name === n))
   check(name, 'No seats available.')
@@ -127,7 +127,7 @@ export function configure(room: Room, actor: number, changes: Configure) {
   // Validate the entire request before mutating anything.
   if (faction !== undefined) {
     check(actor === seat.id || seat.ai, 'Each player chooses their own civilization.')
-    check(factions.includes(faction), 'Unknown civilization.')
+    check(FACTIONS.includes(faction), 'Unknown civilization.')
   }
   if (difficulty !== undefined) {
     check(seat.ai && difficulties.includes(difficulty), 'Choose a valid AI difficulty.')
