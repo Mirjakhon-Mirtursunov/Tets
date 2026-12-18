@@ -289,3 +289,26 @@ it('supports eight real AI economies to a natural victory while preserving resou
   expect(g.finished).toBe(true)
   expect(g.players.filter(p=>!p.defeated).map(p=>p.team)).toEqual([g.winner])
 }, 30000)
+
+it('searches for an expansion after confirming the original enemy spawn is empty', () => {
+  const g = new Game({
+    map:'crossroads', players:[
+      {id:0,team:1,ai:'hard',name:'Scout',faction:'forge'},
+      {id:1,team:2,name:'Settler',faction:'veil'},
+    ],
+  })
+  // Reproduce an endgame with one hidden hall and no other surviving units.
+  for (const e of g.entities.values()) if (e.owner === 1) g.remove(e)
+  const expansion = g.spawn(1,'hall',{x:37,y:6})
+  g.reveal()
+  expect(g.vision(g.players[0],expansion)).toBe(0)
+  let startSeen = 0, expansionSeen = 0
+  while (g.tick < 6000 && !g.finished) {
+    g.step()
+    if (!startSeen && g.vision(g.players[0],g.board.spawns[1])) startSeen = g.tick
+    if (!expansionSeen && g.vision(g.players[0],expansion)) expansionSeen = g.tick
+  }
+  expect(startSeen).toBeGreaterThan(0)
+  expect(expansionSeen).toBeGreaterThan(startSeen)
+  expect(g.winner).toBe(1)
+}, 10000)
