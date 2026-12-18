@@ -1,0 +1,202 @@
+import type { Board, Point, Terrain } from '../../model'
+import { type Brush, canvas, clamp, line, oval, path, poly, rng, toWorld } from './draw'
+
+const CHUNK = 512
+const noiseData = Float32Array.from({length:65536},rng(54073))
+function noise(x:number,y:number) {
+  const u=Math.floor(x), v=Math.floor(y)
+  const a=u&255,b=(u+1)&255,m=(v&255)<<8,n=((v+1)&255)<<8
+  const f=x-u, g=y-v
+  return (noiseData[a+m]*(1-f)+noiseData[b+m]*f)*(1-g)
+    +(noiseData[a+n]*(1-f)+noiseData[b+n]*f)*g
+}
+
+const biome = {
+  crossroads: [102,135,62], narrows: [76,122,84], basin: [133,132,65],
+}
+
+function deck(c:Brush,x:number,y:number,flip:boolean) {
+  c.save()
+  c.transform(48,24* (flip?-1:1),-48,24*(flip?-1:1),x,y)
+  c.fillStyle='#372839'
+  c.fillRect(-.51,-.51,1.02,1.02)
+  const rand=rng(y*19927+x)
+  for(let i=0;i<5;i++) {
+    const a=-.495+i*.2
+    c.fillStyle=['#996345','#98613d','#b88155','#aa7246'][Math.floor(rand()*4)]
+    c.fillRect(a,-.5,.184,1)
+    c.fillStyle='#e8bd80'
+    c.fillRect(a,-.5,.02,1)
+    for(let j=0;j<4;j++)line(c,'#42271b55',.013,a+.04*j,.48,a+.04*j+.02,-rand()*.5)
+    for(const side of [-1,1])oval(c,'#392c2e',a+.08,side*.4,.028,.028)
+  }
+  c.restore()
+}
+
+/** Cache painterly terrain in world-space chunks. Every noise lookup is in
+ * absolute coordinates so rebuilding a discarded chunk is deterministic. */
+export class Land {
+  private chunks = new Map<number,HTMLCanvasElement>()
+  private mask: HTMLCanvasElement
+  private fog: number[] = []
+  private wet: Float32Array
+  private dry: Float32Array
+  private stone: Float32Array
+  private bridges: Point[]=[]
+  readonly rocks: Point[]=[]
+  constructor(private board: Board) {
+    const {size, tiles, spawns}=board
+    this.mask=canvas(size+2,size+2)
+    this.wet=Float32Array.from(tiles,t=>+(t==='water'||t==='bridge'))
+    this.dry=Float32Array.from(tiles,t=>+(t==='sand'))
+    this.stone=Float32Array.from(tiles,t=>+(t==='rock'))
+    for(let i=0;i<tiles.length;i++) {
+      const x=i%size,y=Math.floor(i/size)
+      if(tiles[i]==='bridge') this.bridges.push(toWorld({x,y}))
+      if(tiles[i]==='rock') this.rocks.push({x,y})
+      for(const p of spawns) {
+        if(!p.x&&!p.y) continue
+        const dx=x-p.x,dy=y-p.y
+        // Lighter worn ground immediately around each stronghold.
+        const worn = clamp(1.45-Math.hypot(dx,dy)*.3,0,1)
+        this.dry[i]=Math.max(this.dry[i],worn*(.86+.14*Math.cos(dx*dy)))
+      }
+    }
+  }
+
+  setFog(fog:number[]) {
+    if(fog.length===this.fog.length && !fog.some((value,i)=>this.fog[i]!==value)) return
+    this.fog=fog.slice()
+    const ctx=this.mask.getContext('2d')!
+    const n=this.board.size+2
+    const mask=ctx.createImageData(n,n)
+    for(let i=0;i<n*n;i++){
+      const x=i%n-1,y=Math.floor(i/n)-1
+      const v=x>=0&&x<n-2&&y>=0&&y<n-2 ? fog[x+y*(n-2)] : 0
+      mask.data[4*i]=9
+      mask.data[4*i+1]=17
+      mask.data[4*i+2]=30
+      mask.data[4*i+3]=v===2?0:v===1?161:255
+    }
+    ctx.putImageData(mask,0,0)
+  }
+
+  paintFog(c:Brush) {
+    c.save()
+    c.transform(48,24,-48,24,0,0)
+    c.imageSmoothingEnabled=true
+    c.drawImage(this.mask,-1.5,-1.5)
+    c.restore()
+  }
+
+  paint(c:Brush, left:number,top:number,right:number,bottom:number,time:number) {
+    c.save()
+    const n=this.board.size
+    path(c,[0,-24,n*48,n*24-24,0,n*48-24,-n*48,n*24-24])
+    c.clip()
+    const required=Math.ceil((right-left)/CHUNK+2)*Math.ceil((bottom-top)/CHUNK+2)
+    for(let y=Math.floor(top/CHUNK);y*CHUNK<=bottom;y++){
+      for(let x=Math.floor(left/CHUNK);x*CHUNK<=right;x++){
+        const key=x+y*256
+        const p=this.chunks.get(key) ?? this.generate(x*CHUNK,y*CHUNK)
+        this.chunks.delete(key)
+        this.chunks.set(key,p)
+        if(this.chunks.size>Math.max(36,required)){
+          this.chunks.delete(this.chunks.keys().next().value!)
+        }
+        // Draw padded chunks so non-integral zoom never opens a seam.
+        c.drawImage(p,x*CHUNK,y*CHUNK)
+      }
+    }
+
+    for (const {x,y} of this.bridges) {
+      if(x+50>left&&x-50<right&&y+25>top&&y-25<bottom) deck(c,x,y,this.board.id==='crossroads')
+    }
+    const rand=rng(7823)
+    for(let i=0;i<n*n;i++) {
+      if(this.board.tiles[i]!=='water'||this.fog[i]===0) continue
+      const p=toWorld({x:i%n,y:Math.floor(i/n)})
+      const t=time*.002+i*6.13
+      const x=p.x+rand()*36-18+Math.sin(t)*5
+      const y=p.y+rand()*20-10
+      if(x<left-20||x>right+20||y<top||y>bottom) continue
+      oval(c,'#b9f5e96b',x,y,5+Math.cos(t)*5,.85)
+      oval(c,'#d5fff0a6',x+8,y+3,2+Math.sin(t)*2,.6)
+    }
+    c.restore()
+  }
+
+  private generate(ox:number,oy:number) {
+    const w=CHUNK+2
+    const pic=canvas(w,w),c=pic.getContext('2d')!
+    const half=canvas(w/2,w/2),h=half.getContext('2d')!
+    const img=h.createImageData(w/2,w/2)
+    const {id,size}=this.board
+    const [baseR,baseG,baseB]=biome[id]
+    const rand=rng((ox*2741+oy)*11+334901)
+    for(let k=0,y=oy;y<oy+w;y+=2){
+      for(let x=ox;x<ox+w;x+=2,k+=4) {
+        const tiny=noise(x/8,y/5)-.5
+        const mid=noise(x/47,y/26)-.5
+        const big=noise(x/172,y/112)-.5
+        const rough=mid*.34+tiny*.17
+        const u=clamp(x/96+y/48+rough,0,size-1.001)
+        const v=clamp(y/48-x/96+rough,0,size-1.001)
+        const ix=Math.floor(u),iy=Math.floor(v)
+        const i=ix+iy*size
+        const f=u-ix,g=v-iy
+        const interp=(m:Float32Array)=>((1-f)*m[i]+f*m[i+1])*(1-g)+((1-f)*m[i+size]+f*m[i+size+1])*g
+        const wet=interp(this.wet)
+        const light=tiny*23+mid*22+big*46+(rand()-.5)*14
+        let r,gc,b
+        if(wet>.46) {
+          const ripples=noise(x/22,y/3)-.5
+          const depth=clamp((wet-.49)*2.4+mid*.3,0,1)
+          const foam=wet<.52?70:ripples>.32?24:0
+          r=54-depth*30+foam+light*.45
+          gc=158-depth*65+foam+light*.7+ripples*19
+          b=157-depth*33+foam+light*.7+ripples*15
+        } else {
+          const sand=clamp((Math.max(interp(this.dry),wet*1.9)-.25+tiny*.4+mid*.3)*1.6,0,1)
+          const rocky=interp(this.stone)
+          r=baseR+(162-baseR)*sand+light + mid*12-rocky*48
+          gc=baseG+(128-baseG)*sand+light*.84-rocky*63
+          b=baseB+(83-baseB)*sand+light*.4-mid*14+rocky*5
+          if(wet>.38) {r*=.62;gc*=.66;b*=.85}
+        }
+        img.data[k]=r;img.data[k+1]=gc;img.data[k+2]=b;img.data[k+3]=255
+      }
+    }
+    h.putImageData(img,0,0)
+    c.drawImage(half,0,0,w,w)
+    for(let i=0;i<4400;i++) {
+      const x=rand()*w,y=rand()*w
+      const k=(Math.floor(x/2)+Math.floor(y/2)*w/2)*4
+      const sand=img.data[k]>img.data[k+1],water=img.data[k+2]>img.data[k+1]
+      if(water) continue
+      if(i>550){
+        c.fillStyle=rand()>.45?'#fcf4b32e':'#091f242f'
+        c.fillRect(x,y,rand()*3+1,1.2)
+      } else if(sand || i%13===1) {
+        const size=1+rand()*2.6
+        oval(c,'#29282965',x,y,size*1.36,size*.6)
+        oval(c,'#d3c48e75',x-.6,y-1,size,size*.51)
+      } else {
+        const s=rand()*5+2
+        oval(c,'#24371f4f',x+2,y,s,s*.4)
+        for(let j=0;j<5;j++){
+          const u=rand()*s*1.9-s
+          line(c,j%2?'#d5e48285':'#2b501c98',1.25,x+u*.25,y,x+u+1,y-rand()*s-1)
+        }
+        if(i%21===0){
+          const color=i%2?'#ffe989':'#eaddff'
+          for(let j=0;j<5;j++)oval(c,color,x+rand()*10-5,y-rand()*6-1,1.2,.9)
+        }
+      }
+    }
+    return pic
+  }
+}
+
+const swatches: Record<Terrain,string>={grass:'#698a59',water:'#2d718b',rock:'#887f73',sand:'#b8a46a',bridge:'#91624d'}
+export function terrainColor(t:Terrain) {return swatches[t]}
