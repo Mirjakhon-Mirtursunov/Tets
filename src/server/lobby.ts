@@ -96,10 +96,11 @@ export function makeRoom(code: string, spec: Create): Room {
 
 export function setup(room: Room, changes: Setup) {
   lobby(room)
-  check(changes && typeof changes === 'object', 'Unknown room settings.')
+  check(changes && (changes.map !== undefined || changes.mode !== undefined), 'Unknown room settings.')
   const { map = room.map, mode = room.mode } = changes
   check(modes.includes(mode), 'Unknown game mode.')
   check(capacity(map) >= room.seats.length, 'Remove some players before switching to this map.')
+  if (room.map === map && room.mode === mode) return
   room.map = map
   if (mode !== room.mode) {
     room.mode = mode
@@ -124,6 +125,7 @@ export function configure(room: Room, actor: number, changes: Configure) {
   check(seat, 'Seat not found.')
   check(actor === seat.id || actor === room.host, 'Only the host can change other seats.')
   const { faction, difficulty, team } = changes
+  check(faction !== undefined || difficulty !== undefined || team !== undefined, 'Unknown seat settings.')
   // Validate the entire request before mutating anything.
   if (faction !== undefined) {
     check(actor === seat.id || seat.ai, 'Each player chooses their own civilization.')
@@ -136,6 +138,9 @@ export function configure(room: Room, actor: number, changes: Configure) {
     check(room.mode === 'teams', 'Select team battles to change alliances.')
     check(Number.isInteger(team) && team >= 1 && team <= 8, 'Choose a team from 1 to 8.')
   }
+  if ((faction ?? seat.faction) === seat.faction &&
+      (team ?? seat.team) === seat.team &&
+      (difficulty ?? seat.ai) === seat.ai) return
   if (faction) seat.faction = faction
   if (difficulty) seat.ai = difficulty
   if (team) seat.team = team

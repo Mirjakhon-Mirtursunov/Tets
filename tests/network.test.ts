@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { spec } from '../src/catalog'
 import type { View } from '../src/model'
 import type { ClientEvents, Room, ServerEvents, Session } from '../src/protocol'
 import { listenViews } from '../src/protocol'
@@ -198,12 +199,42 @@ describe('private matches over Socket.IO', () => {
     await first.create(true)
     next.socket.emit('resume', first.session!)
     await wait(() => next.room && first.exits.length)
+    expect(next.session!.token).not.toBe(first.session!.token)
+    first.socket.emit('resume', first.session!)
+    await wait(() => first.exits.length === 2)
+    expect(next.exits).toEqual([])
     await first.problem(() => first.socket.emit('start'), /Join/)
     next.socket.emit('start')
     await wait(() => next.view?.tick)
     expect(first.view).toBeUndefined()
     await first.problem(() => first.socket.emit('surrender'), /Join/)
     expect(next.view!.finished).toBe(false)
+  })
+
+  it('charges the server price and allows a paid queue entry to be refunded only once', async () => {
+    const connect = await server()
+    const host = await connect()
+    await host.create(true)
+    host.socket.emit('start')
+    await wait(() => host.view)
+    const id = host.view!.entities.find(e => e.kind === 'hall')!.id
+    const queued = () => host.view!.entities.find(e => e.id === id)!.queue!.length
+    // Workers can deliver resources during the test. Factor out those deposits.
+    const ledger = () => {
+      const p = host.view!.players.find(p => p.id === host.view!.me)!
+      return { gold: p.gold - p.stats.gold, timber: p.timber - p.stats.timber }
+    }
+    const before = ledger()
+    const cost = spec(identity.faction, 'worker')
+    host.socket.emit('order', {
+      type: 'train', id, kind: 'worker', gold: -1000, timber: -500, time: 0, owner: 1,
+    } as never)
+    await wait(() => queued() === 1)
+    expect(ledger()).toEqual({ gold: before.gold - cost.gold, timber: before.timber - cost.timber })
+    host.socket.emit('order', { type: 'cancel', id })
+    await host.problem(() => host.socket.emit('order', { type: 'cancel', id }), /empty/)
+    await wait(() => queued() === 0)
+    expect(ledger()).toEqual(before)
   })
 
   it('runs eight human armies, filters views and checks command authority after reconnection', async () => {

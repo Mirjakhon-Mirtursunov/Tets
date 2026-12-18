@@ -74,7 +74,12 @@ function unbind(link: Link, reason: string) {
 }
 
 function bind(peer: Peer, link: Link) {
-  unbind(link, 'Your seat resumed in another window.')
+  if (link.peer) {
+    // A duplicated browser tab can inherit sessionStorage. Once the new tab
+    // takes over, no older copy of the credential should evict it again.
+    unbind(link, 'Your seat resumed in another window.')
+    link.token = randomBytes(24).toString('hex')
+  }
   link.peer = peer
   link.seat.online = true
   delete link.expires
