@@ -118,7 +118,7 @@ class Session {
     this.surface=scene.game.canvas
     this.surface.style.touchAction='none'
     this.surface.setAttribute('aria-label','Battlefield')
-    this.scale=clamp(Math.min(this.cam.width/1100,this.cam.height/660),.85,1.5)
+    this.scale=clamp(Math.min(this.cam.width/1240,this.cam.height/758),.75,1.42)
     for(const f of FACTIONS) {
       if(scene.textures.exists(f))this.images.set(f,scene.textures.get(f).getSourceImage() as HTMLImageElement)
     }
@@ -373,6 +373,7 @@ class Session {
       }else foreground.push(a)
     }
     this.land.paintFog(c)
+    this.land.border(c,left,top,right,bottom)
     for(const a of foreground)under(c,a,this.bed,time,this.selected.has(a.e.id),a===hover)
     const behind:Actor[]=[]
     const obstructions=foreground.filter(a=>!troop(a))

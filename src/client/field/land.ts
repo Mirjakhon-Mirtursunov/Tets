@@ -1,5 +1,5 @@
 import type { Board, Point, Terrain } from '../../model'
-import { type Brush, canvas, clamp, line, oval, path, rng, toWorld } from './draw'
+import { type Brush, canvas, clamp, line, oval, path, poly, ring, rng, toWorld } from './draw'
 
 const CHUNK = 512
 const MARGIN = 6
@@ -14,6 +14,69 @@ function noise(x:number,y:number) {
 
 const biome = {
   crossroads: [102,135,62], narrows: [76,122,84], basin: [133,132,65],
+}
+
+// One repeat of the engraved chart margin. Tick marks align with the
+// simulation grid and make the limit of traversable terrain unambiguous.
+const UNIT=Math.hypot(48,24)
+const repeat=8*UNIT
+function engraving(edge?:'start'|'end',fraction=1) {
+  const img=canvas(430,160), c=img.getContext('2d')!
+  const wash=c.createLinearGradient(0,0,0,160)
+  wash.addColorStop(0,'#0e192b00')
+  wash.addColorStop(1,'#29404a8c')
+  c.fillStyle=wash
+  c.fillRect(0,0,430,160)
+  for(let j=0;j<10;j++) {
+    const pts:number[]=[]
+    for(let x=0;x<=430;x+=2) {
+      const a=x/430*Math.PI*2
+      const t=112-j*9+Math.sin(a+j*.12)*21+Math.cos(a*3-j*.2)*6+Math.sin(a*7+.3*j)*2.8
+      pts.push(x,t)
+    }
+    line(c,'#9eb1ac21',1,...pts)
+  }
+  if(edge) {
+    const x=edge==='start'?0:430*fraction
+    const fade=c.createLinearGradient(x,0,x+(edge==='start'?108:-108),0)
+    fade.addColorStop(0,'#00000000')
+    fade.addColorStop(1,'#000000ff')
+    c.globalCompositeOperation='destination-in'
+    c.fillStyle=fade
+    c.fillRect(0,0,430,160)
+    c.globalCompositeOperation='source-over'
+  }
+  line(c,'#c29a6055',1,0,145,430,145)
+  line(c,'#e4cb89a8',1.6,0,157,430,157)
+  line(c,'#1d2330',2,0,159,430,159)
+  for(let i=0;i<32;i++) {
+    const x=430*(i+.5)/32
+    line(c,'#d5b47292',1,x,156,x,152)
+    if(i%4===0)line(c,'#d5b47292',1.6,x-6.5,156,x-6.5,146)
+  }
+  for(const x of [107.5,322.5]) {
+    poly(c,'#1e3039',x-15,151,x,140,x+15,151,x,158)
+    line(c,'#dec086cc',1.4,x-24,151,x-14,151,x,142,x+14,151,x+24,151)
+    poly(c,'#d4b16f',x-6,151,x,147,x+6,151,x,155)
+  }
+  return img
+}
+
+function compass(c:Brush,p:Point) {
+  c.save()
+  c.translate(p.x,p.y)
+  oval(c,'#081b26',0,0,19,19)
+  ring(c,'#b3945a',1.5,0,0,17,17)
+  ring(c,'#745e3e',1,0,0,12,12)
+  for(let i=0;i<8;i++){
+    const y=i%2?-12:-25
+    poly(c,'#886840',0,0,5,-4,0,y)
+    poly(c,'#d8b77c',0,0,-5,-4,0,y)
+    c.rotate(Math.PI/4)
+  }
+  oval(c,'#12222a',0,0,3,3)
+  oval(c,'#f7dc9a',0,0,1.6,1.6)
+  c.restore()
 }
 
 function deck(c:Brush,x:number,y:number,flip:boolean) {
@@ -38,6 +101,9 @@ function deck(c:Brush,x:number,y:number,flip:boolean) {
  * absolute coordinates so rebuilding a discarded chunk is deterministic. */
 export class Land {
   private chunks = new Map<number,HTMLCanvasElement>()
+  private margin=engraving()
+  private start=engraving('start')
+  private end:HTMLCanvasElement
   private known = new Set<number>()
   private mask: HTMLCanvasElement
   private mist: ImageData
@@ -49,6 +115,7 @@ export class Land {
   readonly rocks: Point[]=[]
   constructor(private board: Board) {
     const {size, tiles, spawns}=board
+    this.end=engraving('end',(size%8||8)/8)
     const n=size+MARGIN*2
     this.mask=canvas(n,n)
     this.mist=this.mask.getContext('2d')!.createImageData(n,n)
@@ -104,6 +171,27 @@ export class Land {
     c.imageSmoothingEnabled=true
     c.drawImage(this.mask,-MARGIN-.5,-MARGIN-.5)
     c.restore()
+  }
+
+  border(c:Brush,left:number,top:number,right:number,bottom:number) {
+    const n=this.board.size
+    const corners=[{x:0,y:-24},{x:n*48,y:n*24-24},{x:0,y:n*48-24},{x:-n*48,y:n*24-24}]
+    for(let edge=0;edge<4;edge++){
+      const a=corners[edge],b=corners[(edge+1)%4]
+      const dx=(b.x-a.x)/n,dy=(b.y-a.y)/n
+      c.save()
+      c.translate(a.x,a.y)
+      c.rotate(Math.atan2(dy,dx))
+      for(let k=0;k<n;k+=8) {
+        const x=a.x+dx*(k+4),y=a.y+dy*(k+4)
+        if(x<left-290||x>right+290||y<top-258||y>bottom+258)continue
+        const fraction=Math.min(1,(n-k)/8)
+        const part=k===0?this.start:k+8>=n?this.end:this.margin
+        c.drawImage(part,0,0,430*fraction,160,k*UNIT,-160,repeat*fraction,160)
+      }
+      c.restore()
+    }
+    for(const p of corners)if(p.x>left-25&&p.x<right+25&&p.y>top-25&&p.y<bottom+25)compass(c,p)
   }
 
   paint(c:Brush, left:number,top:number,right:number,bottom:number,time:number) {
