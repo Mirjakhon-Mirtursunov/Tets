@@ -23,6 +23,22 @@ function send(g: Game, c: Command) {
 }
 
 describe('command authority and production', () => {
+  it('requires a nearby merchant and an owned item for each resale', () => {
+    const g = makeGame(), p = g.players[0], hero = lookup(g,'hero1')
+    const trader = lookup(g,'merchant',-1)
+    const sell = {type:'sell',id:hero.id,item:'orb'} as const
+    hero.x=trader.x+1
+    hero.y=trader.y
+    send(g,{...sell,type:'buy'})
+    expect(g.command(1,sell)).toBeTruthy()
+    hero.x+=5
+    expect(g.command(0,sell)).toBeTruthy()
+    hero.x-=5
+    send(g,sell)
+    expect(g.command(0,sell)).toBeTruthy()
+    expect(p.gold).toBe(370)
+    expect(hero.hero!.items).toEqual([])
+  })
   it('rejects forged identities, invalid types, mixed selections, hidden targets and malformed coordinates atomically', () => {
     const g = makeGame(), e = lookup(g,'worker'), hall = lookup(g,'hall')
     const enemy = lookup(g,'worker',1)

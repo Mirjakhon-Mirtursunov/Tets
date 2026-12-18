@@ -3,7 +3,7 @@ import type { Action, Building, Command, Entity, Item, Kind, Player, Point, Tech
 import type {Room} from '../protocol'
 import { settings, sound } from './audio'
 import { createField, type Field } from './field'
-import { commands, describe, layout, sideHero } from './hud'
+import { commands, describe, layout, nearShop, sideHero } from './hud'
 import { $, button as btn, esc, fmt, icon, modal, notice } from './ui'
 
 type Aim = Action|Building
@@ -110,6 +110,7 @@ export class Battle {
     const e=this.hovering?this.byId.get(this.hovering):undefined
     let text=''
     if(this.aim)text=(titles[this.aim]??'Build '+spec(this.me.faction,this.aim as Building).name)+' · Click a target · Esc to cancel'
+    else if(this.store&&this.selected[0])text=nearShop(this.v,this.selected[0])?'Select an equipped item to sell it for half price.':'Move your hero to the merchant at the center of the map.'
     else if(e) {
       const p=this.v.players.find(p=>p.id===e.owner)
       text=spec(p?.faction??'vale',e.kind).name+(p?' · '+esc(p.name):'')+
@@ -123,7 +124,7 @@ export class Battle {
   private draw() {
     const e=this.selected[0]
     const p=e&&this.v.players.find(p=>p.id===e.owner)
-    this.write('#info',e?describe(e,p,this.selected,this.v):'<div class="empty">Select a unit or building<br>Drag to select a squad.</div>')
+    this.write('#info',e?describe(e,p,this.selected,this.v,this.store):'<div class="empty">Select a unit or building<br>Drag to select a squad.</div>')
     const list=commands(this.v,this.me,this.selected,this.store)
     this.write('#palette',list||`<div class="empty">${icon('Swords')}<br>${this.v.finished?'The battle has ended.':this.me.defeated?'Your army has fallen.':e?'No orders available.':'Right-click to issue orders.'}</div>`)
     this.hint()
@@ -188,7 +189,7 @@ export class Battle {
       case 'train':this.send({type:'train',id,kind:val as Unit});break
       case 'research':this.send({type:'research',id,tech:val as Tech});break
       case 'cancel':this.send({type:'cancel',id});break
-      case 'buy':this.send({type:'buy',id,item:val as Item});break
+      case 'buy':case 'sell':this.send({type:key,id,item:val as Item});break
       case 'potion':this.send({type:'use',id,item:'potion'});break
       case 'shop':this.store=!this.store;this.aim=null;this.field.target(null);break
       case 'order':case 'build':{

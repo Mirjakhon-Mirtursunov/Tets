@@ -117,3 +117,30 @@ aside p{margin-top:10px;font-size:17px}
 @media(max-height:680px){.mainmenu{top:47%;max-width:90vh}.emblem img{width:19%}nav{margin-top:6%}.setup{padding:12px 0;margin:8px 0}.lobby{padding:12px 20px}.roster{margin:5px 0}.portraits{margin:10px 0}}
 @media(max-width:780px){.mainmenu{width:min(90vw,66vh);left:50%;transform:translate(-50%,-50%)}.home:before{background:#020d1d77}.guide,.setup{grid-template-columns:1fr}.houses{display:flex}.houses button{width:56px}aside{border:none}.dialog{padding:26px}.rosterlist{max-height:none}.seat{grid-template-columns:8px 1fr 24% 18% 18% 18px}.seat strong{min-width:0}.lobby{min-width:540px}.bottom .major{min-width:210px}}
 
+/* All seats fit in a 768p lobby. Smaller viewports scroll as one page. */
+.rosterlist{max-height:none}
+.seat{min-height:clamp(36px,4.6vh,49px)}
+.seat select{padding:4px 2px}
+.lobby:has(.seat:nth-child(6)) .setup{padding:12px 0;margin:6px 0 12px}
+.lobby:has(.seat:nth-child(6)) .roster{margin:7px 0 2px}
+.lobby:has(.seat:nth-child(6)){padding-block:12px}
+@media(max-height:820px){
+ .scores td,.scores th{padding-block:5px}
+ .dialog:has(.scores){padding:22px 32px;gap:10px}
+}
+@media(max-height:760px){
+ .lobby:has(.seat:nth-child(6)) .mapconfig{grid-template-columns:120px 1fr}
+ .lobby:has(.seat:nth-child(6)) .mapconfig select{padding:6px}
+}
+@media(max-width:780px) {
+ .screen{place-items:safe center}
+ .lobby{min-width:unset;width:100%}
+ .lobby header{flex-wrap:wrap}
+ .mapconfig{grid-template-columns:100px 1fr;gap:12px}
+ .seat{display:flex;gap:8px;flex-wrap:wrap;padding:5px 0}
+ .seat strong{flex:auto}
+ .seat select{width:auto;max-width:44%}
+ .seat .dot{margin-right:0}
+ .bottom{flex-wrap:wrap}
+ .bottom button.major{flex:1}
+}

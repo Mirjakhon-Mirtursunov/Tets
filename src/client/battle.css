@@ -109,3 +109,11 @@
 }
 @media(max-width:760px){#dock{grid-template-columns:110px 1fr 46%}.mapbox{height:110px}.combat,.items span,.shortcuts .ico,.top>div:first-child span{display:none}.top>div{min-width:unset}.desc p{font-size:12px}#resources span{font-size:14px}#hint:not(:empty){white-space:normal}}
 
+#palette .tile:only-child{justify-self:center;width:32%}
+#modal:not(:empty)~#tip{display:none}
+#info:has(.squad) .portrait:has(.mana){max-width:calc(var(--dock)*.42)}
+@media(max-height:740px),(max-width:1080px){
+ #info:has(.squad) .portrait:has(.mana){max-width:calc(var(--dock)*.36)}
+}
+@media(max-width:1080px){#tip:not(:empty){max-width:250px;font-size:15px}}
+

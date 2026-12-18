@@ -42,5 +42,5 @@ export type Command =
  | {type:'train',id:number,kind:Unit}
  | {type:'research',id:number,tech:Tech}
  | {type:'cancel',id:number}
- | {type:'buy'|'use',id:number,item:Item}
+ | {type:'buy'|'sell'|'use',id:number,item:Item}
  | {type:'surrender'}

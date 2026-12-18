@@ -60,7 +60,7 @@ export function issue(g: State, id: number, c: Command): string | undefined {
     g.defeat(p)
     return
   }
-  if (c.type === 'train' || c.type === 'research' || c.type === 'cancel' || c.type === 'buy' || c.type === 'use') {
+  if (c.type === 'train' || c.type === 'research' || c.type === 'cancel' || c.type === 'buy' || c.type === 'sell' || c.type === 'use') {
     const e = g.entities.get(c.id)
     if (!owns(p, e)) return invalid
     if (c.type === 'train' || c.type === 'research') return produce(g, p, e, c)
@@ -82,8 +82,15 @@ export function issue(g: State, id: number, c: Command): string | undefined {
     }
     const h = e.hero
     if (!h || !ITEMS.includes(c.item)) return invalid
-    if (c.type === 'buy') {
+    if (c.type === 'buy' || c.type === 'sell') {
       if (!g.nearest(e, t => t.kind === 'merchant', 4)) return 'Move your hero closer to a merchant'
+      if (c.type === 'sell') {
+        const slot = h.items.indexOf(c.item)
+        if (slot < 0) return 'Item no longer equipped'
+        h.items.splice(slot, 1)
+        p.gold += Math.floor(item(c.item).gold / 2)
+        return
+      }
       if (h.items.length >= 4) return 'Inventory full'
       const s = item(c.item)
       if (p.gold < s.gold) return funds

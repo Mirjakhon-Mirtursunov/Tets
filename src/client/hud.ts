@@ -1,4 +1,4 @@
-import type {Building, Entity, Item, Kind, Player, Tech, Unit, View} from '../model'
+import type {Faction, Entity, Item, Kind, Player, Tech, Unit, View} from '../model'
 import {ability, BUILDINGS, COLORS, isBuilding, isHero, item, ITEMS, researchAt, spec, tech, TECHS, trainAt} from '../catalog'
 import {art, button as btn, esc, icon, type Icon} from './ui'
 
@@ -18,6 +18,15 @@ const descriptions:Record<Kind,string>={
   spire:'Trains healers and unlocks house research.',workshop:'Produces siege engines and flying units.',tower:'Fires on nearby enemy troops and structures.',
   mine:'Right-click with a worker to mine gold.',tree:'Right-click with a worker to gather timber.',
   monster:'Defeat for 110 gold and hero experience.',merchant:'Move a hero within 4 tiles and open their shop.'
+}
+const specialties:Record<Faction,Partial<Record<Kind,string>>>={
+ vale:{tower:'Sees 14 tiles, four farther than other towers.',ranged:'Every third arrow hits a nearby second target for half damage.'},
+ forge:{hall:'Repairs 4 health per second after 8 seconds without damage.',siege:'Deals 35% splash damage to ground troops within 2 tiles.'},
+ tide:{spire:'Restores 4 mana per second to allied heroes within 6 tiles.',mage:'Also heals up to two nearby allies for half the usual amount.'},
+ veil:{tower:'Halves the target troop’s attack damage for 3 seconds.',flyer:'Drains 8 mana from enemy heroes per hit.'}
+}
+function details(f:Faction,k:Kind) {
+  return descriptions[k]+(specialties[f][k]?' '+specialties[f][k]:'')
 }
 export const bar=(value:number,max:number,style='')=>`<div class="meter ${style}"><i style="width:${Math.min(100,Math.max(0,value/max*100))}%"></i></div>`
 export const groupByKind=(es:Entity[])=>[...new Set(es.map(e=>e.kind))].map(k=>es.filter(e=>e.kind===k))
@@ -59,7 +68,7 @@ export function commands(v:View,p:Player,es:Entity[],shop:boolean){
    const tasks=trainAt[k].map(u=>{
      const s=spec(f,u),dead=p.fallen.includes(u)
      const reason=(isHero(u)&&busy(u))?'Already summoned or queued':lock(p,s)
-     return tile('train:'+u,(dead?'Revive ':'')+s.name,art(f,u),costs(s)+roles[u]+' · '+descriptions[u],'',reason)
+     return tile('train:'+u,(dead?'Revive ':'')+s.name,art(f,u),costs(s)+roles[u]+' · '+details(f,u),'',reason)
    })
    for(const t of researchAt[k]){
      if(t==='tier'&&p.tier===3||p.tech.includes(t))continue
@@ -82,7 +91,7 @@ export function commands(v:View,p:Player,es:Entity[],shop:boolean){
    actions.push(tile('order:repair','Repair',icon('Hammer'),'Select an unfinished or damaged allied building. Repairs cost 1 timber per 24 health.'))
    for(const b of BUILDINGS){
      const s=spec(f,b)
-     actions.push(tile('build:'+b,s.name,art(f,b),costs(s)+roles[b]+' · '+descriptions[b],'',lock(p,s)))
+     actions.push(tile('build:'+b,s.name,art(f,b),costs(s)+roles[b]+' · '+details(f,b),'',lock(p,s)))
    }
  }else if(e.hero){
    const h=e.hero
@@ -98,7 +107,7 @@ export function commands(v:View,p:Player,es:Entity[],shop:boolean){
  return actions.join('')
 }
 
-export function describe(e:Entity,p:Player|undefined,es:Entity[],v:View) {
+export function describe(e:Entity,p:Player|undefined,es:Entity[],v:View,shop=false) {
  const f=p?.faction??'vale', k=e.kind,h=e.hero,s=spec(f,k), own=e.owner===v.me
  const amount=e.amount!==undefined
  const progress=e.progress
@@ -110,6 +119,10 @@ export function describe(e:Entity,p:Player|undefined,es:Entity[],v:View) {
       const key=h.items[i]
       if(!key)return '<i title="Empty equipment slot"></i>'
       const g=item(key)
+      if(shop&&own&&nearShop(v,e)) {
+        const offer=esc('<b>'+g.name+'</b>'+g.description+'<br>Sell for '+Math.floor(g.gold/2)+' gold')
+        return `<button data-act="sell:${key}" aria-label="Sell ${g.name}" data-tip="${offer}">${icon(gear[key])}</button>`
+      }
       const help=esc('<b>'+g.name+'</b>'+g.description)
       return key==='potion'&&own?`<button data-act="potion" aria-label="Use elixir" data-tip="${help}">${icon(gear[key])}</button>`:`<i data-tip="${help}">${icon(gear[key])}</i>`
     }).join('')}<span data-tip="${esc('<b>Passive</b>'+descriptions[k])}">${icon('Sparkles')} ${k==='hero1'?'+4 armor':'+2 mana/s'}</span></div>`
@@ -119,7 +132,7 @@ export function describe(e:Entity,p:Player|undefined,es:Entity[],v:View) {
    const name=(kind:Tech|Unit)=>TECHS.includes(kind as Tech)?tech(f,kind as Tech,p.tier).name:spec(f,kind as Unit).name
    extra=`<div class="progress">${name(t.kind)} · ${t.remaining?Math.ceil(t.remaining/10)+'s':'Free the exit'}<small>Queue ${e.queue!.length}/5</small></div>${bar(t.total-t.remaining,t.total,'xp')}
    <div class="queued">${e.queue!.slice(1).map(q=>name(q.kind)).join(' · ')}</div>`
- }else extra='<p>'+descriptions[k]+'</p>'
+ }else extra='<p>'+(specialties[f][k]??descriptions[k])+'</p>'
  const atk=s.damage+(h?(h.level-1)*5+h.items.filter(i=>i==='blade').length*12:0)
  const armor=s.armor+(k==='hero1'?4:0)+(p?.tech.includes('armor')&&!isBuilding(k)?3:0)
  const power=Math.round(atk*(e.buff?1.5:1)*(e.debuff?.5:1)*(p?.tech.includes('arms')&&!isBuilding(k)?1.25:1)*(p?.faction==='forge'&&k==='siege'&&p.tech.includes('unique')?2:1))
