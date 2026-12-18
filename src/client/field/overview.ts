@@ -1,6 +1,6 @@
 import { COLORS, isBuilding } from '../../catalog'
 import type { Point, View } from '../../model'
-import { canvas, clamp, line, path, toTile, toWorld } from './draw'
+import { canvas, clamp, line, path } from './draw'
 import { terrainColor } from './land'
 
 /** The overview has the same orientation as the field, but twice its
@@ -8,7 +8,7 @@ import { terrainColor } from './land'
 export class Overview {
   private texture: HTMLCanvasElement
   private count=0
-  private updated=-1
+  private fog:number[]=[]
   constructor(private target:HTMLCanvasElement, size:number) {
     this.texture=canvas(size,size)
     this.count=size
@@ -24,8 +24,9 @@ export class Overview {
   }
   draw(view:View,cam:Point,w:number,h:number) {
     const n=this.count
-    if(view.tick!==this.updated) {
-      this.updated=view.tick
+    // A surrender can reveal the whole map without advancing the tick.
+    if(view.fog.some((v,i)=>v!==this.fog[i])) {
+      this.fog=view.fog.slice()
       const d=this.texture.getContext('2d')!
       for(let i=0;i<view.fog.length;i++) {
         const x=i%n,y=Math.floor(i/n)
@@ -62,8 +63,7 @@ export class Overview {
         c.fillRect(x-3,y-3,6,6)
       }
     }
-    const p=toTile(cam),mid=toWorld(p)
-    const x=s/2+mid.x*a/48,y=a+mid.y*a/24
+    const x=s/2+cam.x*a/48,y=a+cam.y*a/24
     const rw=w*a/48,rh=h*a/24
     c.strokeStyle='#fff8dfdd'
     c.lineWidth=3
