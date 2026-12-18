@@ -12,7 +12,7 @@ function flag(name: string) {
   const index = args.indexOf(name)
   const next = args[index + 1]
   if (index >= 0) return next && !next.startsWith('--') ? next : ''
-  return args.find(a => a.startsWith(name + '='))?.slice(name.length + 1)
+  return args.find((a) => a.startsWith(name + '='))?.slice(name.length + 1)
 }
 
 const port = Number(flag('--port') ?? process.env.PORT ?? (dev ? 5173 : 3000))
@@ -44,7 +44,7 @@ http.listen(port, host || '0.0.0.0', () => {
     }
   }
   if (args.includes('--open') && process.platform === 'darwin') {
-    execFile('open', [`http://127.0.0.1:${port}`], error => {
+    execFile('open', [`http://127.0.0.1:${port}`], (error) => {
       if (error) console.log('Open the local address above in your browser.')
     })
   }

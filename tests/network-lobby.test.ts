@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  addAI, configure, joinRoom, makeRoom, matchConfig, ready, setup,
-} from '../src/server/lobby'
+import { addAI, configure, joinRoom, makeRoom, matchConfig, ready, setup } from '../src/server/lobby'
 
 const identity = { name: 'Archer', faction: 'vale' } as const
 const create = () => makeRoom('ABC123', { ...identity, solo: false })
@@ -12,7 +10,7 @@ describe('room configuration', () => {
     joinRoom(room, { ...identity, name: 'Oracle' })
     addAI(room, 'normal')
     addAI(room, 'easy')
-    const teams = () => room.seats.map(s => s.team)
+    const teams = () => room.seats.map((s) => s.team)
     expect(teams()).toEqual([1, 2, 3, 4])
     setup(room, { mode: 'teams', map: 'narrows' })
     expect(teams()).toEqual([1, 2, 1, 2])
@@ -24,7 +22,7 @@ describe('room configuration', () => {
     expect(matchConfig(room).players[1]).toMatchObject({ faction: 'veil', team: 1 })
     setup(room, { mode: 'coop' })
     expect(teams()).toEqual([1, 1, 2, 2])
-    expect(room.seats.map(s => s.ready)).toEqual([true, false, true, true])
+    expect(room.seats.map((s) => s.ready)).toEqual([true, false, true, true])
     expect(() => configure(room, 1, { id: 1, team: 2 })).toThrow()
     configure(room, 0, { id: 2, difficulty: 'hard', faction: 'forge' })
     expect(room.seats[2]).toMatchObject({ ai: 'hard', faction: 'forge' })

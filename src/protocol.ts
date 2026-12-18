@@ -90,7 +90,9 @@ export function listenViews(socket: Socket<ServerEvents, ClientEvents>, receive:
   function frame(v: Frame) {
     if (board) receive({ ...v, board })
   }
-  function reset() { board = undefined }
+  function reset() {
+    board = undefined
+  }
   socket.on('state', state)
   socket.on('frame', frame)
   socket.on('left', reset)

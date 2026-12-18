@@ -5,8 +5,19 @@ import type { Command, Point, View } from '../model'
 import type { ClientEvents, Frame, Room, Seat, ServerEvents } from '../protocol'
 import { Game } from '../sim/game'
 import {
-  Rejected, addAI, check, configure, hostOnly, joinRoom, kickable, makeRoom, matchConfig,
-  privateCode, ready, resetReady, setup,
+  Rejected,
+  addAI,
+  check,
+  configure,
+  hostOnly,
+  joinRoom,
+  kickable,
+  makeRoom,
+  matchConfig,
+  privateCode,
+  ready,
+  resetReady,
+  setup,
 } from './lobby'
 
 type Peer = Socket<ClientEvents, ServerEvents, never, { link?: Link }>
@@ -38,11 +49,11 @@ function point({ x, y }: Point) {
 }
 
 function frame({ board, ...view }: View): Frame {
-  view.entities = view.entities.map(e => {
+  view.entities = view.entities.map((e) => {
     if (Number.isInteger(e.x) && Number.isInteger(e.y) && !e.destination) return e
     return { ...e, ...point(e), destination: e.destination && point(e.destination) }
   })
-  view.effects = view.effects.map(e => ({ ...e, ...point(e), from: e.from && point(e.from) }))
+  view.effects = view.effects.map((e) => ({ ...e, ...point(e), from: e.from && point(e.from) }))
   return view
 }
 
@@ -127,10 +138,10 @@ export function attachMatches(http: HttpServer, graceMs = 120_000, Simulation = 
     // Preserve scoreboard slots until a rematch. No replacement during play.
     seat.online = false
     if (room.phase === 'playing') game?.command(seat.id, { type: 'surrender' })
-    if (room.phase === 'lobby') room.seats = room.seats.filter(s => s !== seat)
+    if (room.phase === 'lobby') room.seats = room.seats.filter((s) => s !== seat)
     if (room.host === seat.id) {
       const others = [...links.values()]
-      room.host = (others.find(l => l.peer) ?? others[0]).seat.id
+      room.host = (others.find((l) => l.peer) ?? others[0]).seat.id
     }
     if (room.phase === 'lobby') resetReady(room)
     if (!finishIfNeeded(match)) announce(match)
@@ -145,7 +156,7 @@ export function attachMatches(http: HttpServer, graceMs = 120_000, Simulation = 
         }
         const { game, room, links } = match
         if (!game || room.phase !== 'playing' || room.paused || !links.size) continue
-        if (![...links.values()].some(l => l.peer)) continue
+        if (![...links.values()].some((l) => l.peer)) continue
         game.step()
         if (!finishIfNeeded(match)) snapshot(match, false)
       } catch (err) {
@@ -159,7 +170,7 @@ export function attachMatches(http: HttpServer, graceMs = 120_000, Simulation = 
   timer.unref()
   http.on('close', () => clearInterval(timer))
 
-  io.on('connection', peer => {
+  io.on('connection', (peer) => {
     let budget = 60
     let last = Date.now()
 
@@ -198,83 +209,113 @@ export function attachMatches(http: HttpServer, graceMs = 120_000, Simulation = 
       return match
     }
 
-    peer.on('create', handle(spec => {
-      available()
-      check(matches.size < 32, 'The server is full. Please try again later.')
-      let code = privateCode()
-      while (matches.has(code)) code = privateCode()
-      const room = makeRoom(code, spec)
-      const match: Match = { room, links: new Map() }
-      matches.set(code, match)
-      claim(peer, match, room.seats[0])
-    }))
+    peer.on(
+      'create',
+      handle((spec) => {
+        available()
+        check(matches.size < 32, 'The server is full. Please try again later.')
+        let code = privateCode()
+        while (matches.has(code)) code = privateCode()
+        const room = makeRoom(code, spec)
+        const match: Match = { room, links: new Map() }
+        matches.set(code, match)
+        claim(peer, match, room.seats[0])
+      }),
+    )
 
-    peer.on('join', handle(spec => {
-      available()
-      const match = typeof spec?.code === 'string' && matches.get(spec.code.trim().toUpperCase())
-      check(match, 'Room not found. Check the invite code.')
-      claim(peer, match, joinRoom(match.room, spec))
-    }))
+    peer.on(
+      'join',
+      handle((spec) => {
+        available()
+        const match = typeof spec?.code === 'string' && matches.get(spec.code.trim().toUpperCase())
+        check(match, 'Room not found. Check the invite code.')
+        claim(peer, match, joinRoom(match.room, spec))
+      }),
+    )
 
-    peer.on('resume', handle(session => {
-      available()
-      const link = matches.get(session?.code)?.links.get(session?.id)
-      if (!link || link.token !== session?.token || (link.expires && link.expires <= Date.now())) {
-        peer.emit('left', 'This seat expired. Join a new room.')
-        return
-      }
-      bind(peer, link)
-    }))
+    peer.on(
+      'resume',
+      handle((session) => {
+        available()
+        const link = matches.get(session?.code)?.links.get(session?.id)
+        if (!link || link.token !== session?.token || (link.expires && link.expires <= Date.now())) {
+          peer.emit('left', 'This seat expired. Join a new room.')
+          return
+        }
+        bind(peer, link)
+      }),
+    )
 
-    peer.on('setup', handle(changes => {
-      const match = hosted()
-      setup(match.room, changes)
-      announce(match)
-    }))
+    peer.on(
+      'setup',
+      handle((changes) => {
+        const match = hosted()
+        setup(match.room, changes)
+        announce(match)
+      }),
+    )
 
-    peer.on('configure', handle(changes => {
-      const { match, seat } = member()
-      configure(match.room, seat.id, changes)
-      announce(match)
-    }))
+    peer.on(
+      'configure',
+      handle((changes) => {
+        const { match, seat } = member()
+        configure(match.room, seat.id, changes)
+        announce(match)
+      }),
+    )
 
-    peer.on('addAI', handle(difficulty => {
-      const match = hosted()
-      addAI(match.room, difficulty)
-      announce(match)
-    }))
+    peer.on(
+      'addAI',
+      handle((difficulty) => {
+        const match = hosted()
+        addAI(match.room, difficulty)
+        announce(match)
+      }),
+    )
 
-    peer.on('kick', handle(id => {
-      const match = hosted()
-      const seat = kickable(match.room, id)
-      if (!seat.ai) return depart(match.links.get(id)!, 'The host removed you from the lobby.')
-      match.room.seats = match.room.seats.filter(s => s !== seat)
-      resetReady(match.room)
-      announce(match)
-    }))
+    peer.on(
+      'kick',
+      handle((id) => {
+        const match = hosted()
+        const seat = kickable(match.room, id)
+        if (!seat.ai) return depart(match.links.get(id)!, 'The host removed you from the lobby.')
+        match.room.seats = match.room.seats.filter((s) => s !== seat)
+        resetReady(match.room)
+        announce(match)
+      }),
+    )
 
-    peer.on('ready', handle(value => {
-      const { match, seat } = member()
-      ready(match.room, seat.id, value)
-      announce(match)
-    }))
+    peer.on(
+      'ready',
+      handle((value) => {
+        const { match, seat } = member()
+        ready(match.room, seat.id, value)
+        announce(match)
+      }),
+    )
 
-    peer.on('start', handle(() => {
-      const match = hosted()
-      match.game = new Simulation(matchConfig(match.room))
-      match.room.phase = 'playing'
-      announce(match)
-      snapshot(match, true)
-    }))
+    peer.on(
+      'start',
+      handle(() => {
+        const match = hosted()
+        match.game = new Simulation(matchConfig(match.room))
+        match.room.phase = 'playing'
+        announce(match)
+        snapshot(match, true)
+      }),
+    )
 
-    peer.on('pause', handle(paused => {
-      const match = hosted()
-      const { room } = match
-      check(room.solo && room.phase === 'playing', 'Only solo skirmishes can be paused.')
-      check(typeof paused === 'boolean', 'Invalid pause value.')
-      room.paused = paused
-      announce(match)
-    }))
+    peer.on(
+      'pause',
+      handle((paused) => {
+        const match = hosted()
+        const { room } = match
+        check(room.solo && room.phase === 'playing', 'Only solo skirmishes can be paused.')
+        check(typeof paused === 'boolean', 'Invalid pause value.')
+        room.paused = paused
+        announce(match)
+      }),
+    )
 
     function execute(order: Command) {
       const { match, seat } = member()
@@ -292,20 +333,29 @@ export function attachMatches(http: HttpServer, graceMs = 120_000, Simulation = 
     }
 
     peer.on('order', handle(execute))
-    peer.on('surrender', handle(() => execute({ type: 'surrender' })))
+    peer.on(
+      'surrender',
+      handle(() => execute({ type: 'surrender' })),
+    )
 
-    peer.on('rematch', handle(() => {
-      const match = hosted()
-      const { room, links } = match
-      check(room.phase === 'finished', 'Finish the current match first.')
-      room.seats = room.seats.filter(s => s.ai || links.has(s.id))
-      room.phase = 'lobby'
-      resetReady(room)
-      delete match.game
-      announce(match)
-    }))
+    peer.on(
+      'rematch',
+      handle(() => {
+        const match = hosted()
+        const { room, links } = match
+        check(room.phase === 'finished', 'Finish the current match first.')
+        room.seats = room.seats.filter((s) => s.ai || links.has(s.id))
+        room.phase = 'lobby'
+        resetReady(room)
+        delete match.game
+        announce(match)
+      }),
+    )
 
-    peer.on('leave', handle(() => depart(member())))
+    peer.on(
+      'leave',
+      handle(() => depart(member())),
+    )
 
     peer.on('disconnect', () => {
       const link = peer.data.link

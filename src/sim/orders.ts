@@ -1,15 +1,40 @@
-import { BUILDINGS, ITEMS, TECHS, UNITS, ability, isBuilding, isHero, item, researchAt, spec, tech, trainAt } from '../catalog'
+import {
+  BUILDINGS,
+  ITEMS,
+  TECHS,
+  UNITS,
+  ability,
+  isBuilding,
+  isHero,
+  item,
+  researchAt,
+  spec,
+  tech,
+  trainAt,
+} from '../catalog'
 import type { Action, Building, Command, Entity, Player, Point, Tech, Unit } from '../model'
 import { distance } from './navigation'
 import { mobile, resource, State } from './state'
 
-const actions: Action[] = ['move','attack','patrol','hold','stop','gather','repair','skill','ultimate','smart']
+const actions: Action[] = [
+  'move',
+  'attack',
+  'patrol',
+  'hold',
+  'stop',
+  'gather',
+  'repair',
+  'skill',
+  'ultimate',
+  'smart',
+]
 const invalid = 'Invalid order'
 const funds = 'Insufficient gold or timber'
 const locked = 'Upgrade your headquarters first'
 const invalidTarget = 'Choose a visible target'
 const owns = (p: Player, e?: Entity): e is Entity => !!e && e.owner === p.id
-const cost = (p: Player, k: Unit | Tech) => TECHS.includes(k as Tech) ? tech(p.faction, k as Tech, p.tier) : spec(p.faction, k as Unit)
+const cost = (p: Player, k: Unit | Tech) =>
+  TECHS.includes(k as Tech) ? tech(p.faction, k as Tech, p.tier) : spec(p.faction, k as Unit)
 
 function pay(p: Player, s: { gold: number; timber: number }) {
   if (p.gold < s.gold || p.timber < s.timber) return false
@@ -20,13 +45,18 @@ function pay(p: Player, s: { gold: number; timber: number }) {
 
 export function canPlace(g: State, p: Player, kind: Building, point: Point) {
   const cells = g.cells(point, spec(p.faction, kind).radius)
-  if (cells.some(i => i < 0 || g.fog.get(p.team)![i] !== 2 || g.nav.blocked[i] || g.board.tiles[i] === 'bridge')) return false
+  if (
+    cells.some(
+      (i) => i < 0 || g.fog.get(p.team)![i] !== 2 || g.nav.blocked[i] || g.board.tiles[i] === 'bridge',
+    )
+  )
+    return false
   for (const e of g.entities.values())
     if (e.kind !== 'flyer' && cells.includes(Math.round(e.x) + Math.round(e.y) * g.board.size)) return false
   return true
 }
 
-function produce(g: State, p: Player, e: Entity, c: Extract<Command, {type:'train'|'research'}>) {
+function produce(g: State, p: Player, e: Entity, c: Extract<Command, { type: 'train' | 'research' }>) {
   if (!isBuilding(e.kind) || !e.queue || e.progress !== undefined) return 'Choose a completed building'
   if (e.queue.length >= 5) return 'Queue is full'
   const kind = c.type === 'train' ? c.kind : c.tech
@@ -41,7 +71,7 @@ function produce(g: State, p: Player, e: Entity, c: Extract<Command, {type:'trai
   if (p.tier < s.tier) return locked
   if (c.type === 'research' || isHero(kind as Unit)) {
     for (const other of g.entities.values()) {
-      if (other.owner === p.id && (other.kind === kind || other.queue?.some(task => task.kind === kind)))
+      if (other.owner === p.id && (other.kind === kind || other.queue?.some((task) => task.kind === kind)))
         return 'Already active or queued'
     }
   }
@@ -60,15 +90,22 @@ export function issue(g: State, id: number, c: Command): string | undefined {
     g.defeat(p)
     return
   }
-  if (c.type === 'train' || c.type === 'research' || c.type === 'cancel' || c.type === 'buy' || c.type === 'sell' || c.type === 'use') {
+  if (
+    c.type === 'train' ||
+    c.type === 'research' ||
+    c.type === 'cancel' ||
+    c.type === 'buy' ||
+    c.type === 'sell' ||
+    c.type === 'use'
+  ) {
     const e = g.entities.get(c.id)
     if (!owns(p, e)) return invalid
     if (c.type === 'train' || c.type === 'research') return produce(g, p, e, c)
     if (c.type === 'cancel') {
       if (e.progress !== undefined) {
         const s = g.info(e)
-        p.gold += Math.floor(s.gold * .75)
-        p.timber += Math.floor(s.timber * .75)
+        p.gold += Math.floor(s.gold * 0.75)
+        p.timber += Math.floor(s.timber * 0.75)
         g.remove(e)
       } else {
         const t = e.queue?.pop()
@@ -83,7 +120,7 @@ export function issue(g: State, id: number, c: Command): string | undefined {
     const h = e.hero
     if (!h || !ITEMS.includes(c.item)) return invalid
     if (c.type === 'buy' || c.type === 'sell') {
-      if (!g.nearest(e, t => t.kind === 'merchant', 4)) return 'Move your hero closer to a merchant'
+      if (!g.nearest(e, (t) => t.kind === 'merchant', 4)) return 'Move your hero closer to a merchant'
       if (c.type === 'sell') {
         const slot = h.items.indexOf(c.item)
         if (slot < 0) return 'Item no longer equipped'
@@ -115,7 +152,7 @@ export function issue(g: State, id: number, c: Command): string | undefined {
   if (!selected.length) return 'Select your units'
   if (c.type === 'build') {
     if (!BUILDINGS.includes(c.kind) || !g.valid(c.pos)) return invalid
-    const workers = selected.filter(e => e.kind === 'worker')
+    const workers = selected.filter((e) => e.kind === 'worker')
     if (!workers.length) return 'Select a worker'
     const pos = { x: Math.round(c.pos.x), y: Math.round(c.pos.y) }
     const s = spec(p.faction, c.kind)
@@ -136,15 +173,18 @@ export function issue(g: State, id: number, c: Command): string | undefined {
   if (!actions.includes(c.type)) return invalid
   if (c.pos !== undefined && !g.valid(c.pos)) return invalid
   const t = c.target === undefined ? undefined : g.entities.get(c.target)
-  if (c.target !== undefined && (!t || (g.vision(p, t) !== 2 && !(resource(t) && g.vision(p,t) === 1)))) return invalidTarget
+  if (c.target !== undefined && (!t || (g.vision(p, t) !== 2 && !(resource(t) && g.vision(p, t) === 1))))
+    return invalidTarget
   const pos = c.pos ?? t
   const hostile = t && !g.allied(id, t.owner) && (t.owner >= 0 || t.kind === 'monster')
-  const repair = t && g.allied(id, t.owner) && isBuilding(t.kind) && (t.hp < t.maxHp || t.progress !== undefined)
+  const repair =
+    t && g.allied(id, t.owner) && isBuilding(t.kind) && (t.hp < t.maxHp || t.progress !== undefined)
   if (c.type === 'skill' || c.type === 'ultimate') {
     if (!pos) return invalidTarget
-    const hero = selected.find(e => e.hero)
+    const hero = selected.find((e) => e.hero)
     if (!hero?.hero) return 'Select a hero'
-    const ult = c.type === 'ultimate', h = hero.hero
+    const ult = c.type === 'ultimate',
+      h = hero.hero
     if (ult && h.level < 3) return 'Ultimate requires level 3'
     if (ult ? h.ultCD : h.skillCD) return 'Ability is cooling down'
     if (h.mana < ability(p.faction, hero.kind, ult).mana) return 'Insufficient mana'
@@ -160,9 +200,10 @@ export function issue(g: State, id: number, c: Command): string | undefined {
   if (c.type === 'repair' && !repair) return 'Choose a damaged allied building'
   if (c.type === 'attack' && t && !hostile) return 'Choose an enemy'
   let accepted = 0
-  const count = selected.length, side = Math.ceil(Math.sqrt(count))
+  const count = selected.length,
+    side = Math.ceil(Math.sqrt(count))
   // Keep the lead unit at the clicked point. Spread the rest in a small formation.
-  selected.sort((a,b) => distance(a,pos) - distance(b,pos))
+  selected.sort((a, b) => distance(a, pos) - distance(b, pos))
   for (let i = 0; i < count; i++) {
     const e = selected[i]
     if ((c.type === 'repair' || c.type === 'gather') && e.kind !== 'worker') continue
@@ -174,8 +215,11 @@ export function issue(g: State, id: number, c: Command): string | undefined {
       if (t.kind === 'flyer' && g.info(e).range < 2) continue
       g.order(e, 'attack', t.id, t)
     } else {
-      const slot = { x: pos.x + (i % side) - Math.floor(side / 2), y: pos.y + Math.floor(i / side) - Math.floor(side / 2) }
-      const goal = i && g.valid(slot) && g.nav.open(slot.x,slot.y) ? slot : pos
+      const slot = {
+        x: pos.x + (i % side) - Math.floor(side / 2),
+        y: pos.y + Math.floor(i / side) - Math.floor(side / 2),
+      }
+      const goal = i && g.valid(slot) && g.nav.open(slot.x, slot.y) ? slot : pos
       g.order(e, c.type === 'smart' ? 'move' : c.type, undefined, goal)
     }
     accepted++

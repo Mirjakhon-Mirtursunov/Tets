@@ -8,7 +8,7 @@ import { canPlace } from '../src/sim/orders'
 
 describe('isometric field', () => {
   it('projects every map corner and fractional unit position back to its original tile', () => {
-    for (const {size} of MAPS) {
+    for (const { size } of MAPS) {
       for (const x of [0, 7.13, size / 2, size - 1]) {
         for (const y of [0, 11.4, size / 2, size - 1]) {
           const result = toTile(toWorld({ x, y }))
@@ -19,22 +19,24 @@ describe('isometric field', () => {
     }
   })
 
-  it.each(MAPS)('predicts authoritative building footprints on $name', ({id}) => {
+  it.each(MAPS)('predicts authoritative building footprints on $name', ({ id }) => {
     const game = new Game({
-      map:id, players:[
-        { id:0, name:'Tester', team:1, faction:'vale' },
-        { id:1, name:'Opponent', team:2, faction:'forge' },
+      map: id,
+      players: [
+        { id: 0, name: 'Tester', team: 1, faction: 'vale' },
+        { id: 1, name: 'Opponent', team: 2, faction: 'forge' },
       ],
     })
     const view = game.view(0)
     // Fogged locations, water, trees, a mine, workers, the hall and open tiles.
-    const locations = view.fog.flatMap((v, i) => v===2 || i%37===0 ?
-      [{ x:i%view.board.size, y:Math.floor(i/view.board.size) }] : [])
+    const locations = view.fog.flatMap((v, i) =>
+      v === 2 || i % 37 === 0 ? [{ x: i % view.board.size, y: Math.floor(i / view.board.size) }] : [],
+    )
     for (const kind of BUILDINGS) {
-      const preview = locations.map(p => placement(view, kind, p))
+      const preview = locations.map((p) => placement(view, kind, p))
       expect(preview).toContain(true)
       expect(preview).toContain(false)
-      expect(preview).toEqual(locations.map(p => canPlace(game, game.players[0], kind, p)))
+      expect(preview).toEqual(locations.map((p) => canPlace(game, game.players[0], kind, p)))
     }
   })
 })

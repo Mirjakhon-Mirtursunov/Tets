@@ -47,10 +47,18 @@ export class State {
   constructor(config: MatchConfig) {
     this.board = makeMap(config)
     this.nav = new Navigation(this.board.size)
-    this.terrain = Uint8Array.from(this.board.tiles, t => Number(t === 'rock' || t === 'water'))
+    this.terrain = Uint8Array.from(this.board.tiles, (t) => Number(t === 'rock' || t === 'water'))
     this.nav.blocked.set(this.terrain)
-    this.players = config.players.map(p => ({
-      ...p, gold: 420, timber: 240, pop: 0, cap: 0, tier: 1, tech: [], defeated: false, fallen: [],
+    this.players = config.players.map((p) => ({
+      ...p,
+      gold: 420,
+      timber: 240,
+      pop: 0,
+      cap: 0,
+      tier: 1,
+      tech: [],
+      defeated: false,
+      fallen: [],
       stats: { gold: 0, timber: 0, kills: 0, losses: 0, trained: 0, razed: 0 },
     }))
     for (const p of this.players) {
@@ -68,8 +76,15 @@ export class State {
   }
 
   valid(pt?: Point): pt is Point {
-    return !!pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) &&
-      pt.x >= 0 && pt.x <= this.board.size - 1 && pt.y >= 0 && pt.y <= this.board.size - 1
+    return (
+      !!pt &&
+      Number.isFinite(pt.x) &&
+      Number.isFinite(pt.y) &&
+      pt.x >= 0 &&
+      pt.x <= this.board.size - 1 &&
+      pt.y >= 0 &&
+      pt.y <= this.board.size - 1
+    )
   }
 
   /** Footprints are discrete so a gap on the board always matches a pathfinding gap. */
@@ -77,11 +92,13 @@ export class State {
     const cells: number[] = []
     const r = Math.floor(radius)
     const { size } = this.board
-    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
-      if (i * i + j * j > radius * radius) continue
-      const x = Math.round(point.x) + i, y = Math.round(point.y) + j
-      cells.push(x < 0 || y < 0 || x >= size || y >= size ? -1 : y * size + x)
-    }
+    for (let i = -r; i <= r; i++)
+      for (let j = -r; j <= r; j++) {
+        if (i * i + j * j > radius * radius) continue
+        const x = Math.round(point.x) + i,
+          y = Math.round(point.y) + j
+        cells.push(x < 0 || y < 0 || x >= size || y >= size ? -1 : y * size + x)
+      }
     return cells
   }
 
@@ -101,11 +118,12 @@ export class State {
   /** Search outward for a free spawn point, keeping blocked recruitment queued. */
   free(point: Point, radius = 5) {
     for (let r = 0; r <= radius; r++) {
-      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue
-        const pos = { x: Math.round(point.x) + i, y: Math.round(point.y) + j }
-        if (this.nav.open(pos.x, pos.y) && !this.nearest(pos, () => true, .74)) return pos
-      }
+      for (let i = -r; i <= r; i++)
+        for (let j = -r; j <= r; j++) {
+          if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue
+          const pos = { x: Math.round(point.x) + i, y: Math.round(point.y) + j }
+          if (this.nav.open(pos.x, pos.y) && !this.nearest(pos, () => true, 0.74)) return pos
+        }
     }
   }
 
@@ -118,9 +136,18 @@ export class State {
     if (kind === 'tree') e.amount = 420
     if (isHero(kind) && p) {
       const key = owner + ':' + kind
-      e.hero = this.saved.get(key) ?? { level: 1, xp: 0, next: 100, mana: 120, maxMana: 120, skillCD: 0, ultCD: 0, items: [] }
+      e.hero = this.saved.get(key) ?? {
+        level: 1,
+        xp: 0,
+        next: 100,
+        mana: 120,
+        maxMana: 120,
+        skillCD: 0,
+        ultCD: 0,
+        items: [],
+      }
       this.saved.delete(key)
-      p.fallen = p.fallen.filter(k => k !== kind)
+      p.fallen = p.fallen.filter((k) => k !== kind)
       e.hp = e.maxHp = s.hp + (e.hero.level - 1) * 70
       e.hero.mana = e.hero.maxMana
     }
@@ -152,12 +179,16 @@ export class State {
     e.order = order
     e.target = target
     e.destination = destination && at(destination)
-    if (order === 'gather') { m.source = target; m.harvest = this.entities.get(target!)?.kind === 'mine' ? 'gold' : 'timber' }
+    if (order === 'gather') {
+      m.source = target
+      m.harvest = this.entities.get(target!)?.kind === 'mine' ? 'gold' : 'timber'
+    }
     if (e.kind !== 'monster') m.home = at(e)
   }
 
   population(p: Player) {
-    let pop = 0, cap = 0
+    let pop = 0,
+      cap = 0
     for (const e of this.entities.values()) {
       if (e.owner !== p.id) continue
       const s = this.info(e)
@@ -173,15 +204,15 @@ export class State {
 
   reveal() {
     const { size } = this.board
-    for (const fog of this.fog.values())
-      for (let i = 0; i < fog.length; i++) if (fog[i] === 2) fog[i] = 1
+    for (const fog of this.fog.values()) for (let i = 0; i < fog.length; i++) if (fog[i] === 2) fog[i] = 1
     for (const e of this.entities.values()) {
       if (e.owner < 0) continue
       const owner = this.seats.get(e.owner)!
       const fog = this.fog.get(owner.team)!
       const keenSight = e.kind === 'tower' && owner.faction === 'vale' ? 4 : 0
       const r = e.progress !== undefined ? 2 : this.info(e).sight + keenSight
-      const x = Math.round(e.x), y = Math.round(e.y)
+      const x = Math.round(e.x),
+        y = Math.round(e.y)
       for (let j = Math.max(0, y - Math.floor(r)); j <= Math.min(size - 1, y + r); j++) {
         const span = Math.floor(Math.sqrt(r * r - (j - y) ** 2))
         fog.fill(2, j * size + Math.max(0, x - span), j * size + Math.min(size, x + span + 1))
@@ -209,13 +240,31 @@ export class State {
       }
     }
     return {
-      board: this.board, tick: this.tick, me: id, finished: this.finished, winner: this.winner,
-      fog: full ? fog.map(() => 2) : fog.slice(), entities,
-      effects: this.effects.filter(e => full || (this.vision(p, e) === 2 && (!e.from || this.vision(p, e.from) === 2))),
-      players: this.players.map(q => full || this.allied(id, q.id) ? q : {
-        ...q, gold: 0, timber: 0, tech: [], tier: 0, pop: 0, cap: 0, fallen: [],
-        stats: { kills: 0, losses: 0, trained: 0, razed: 0, gold: 0, timber: 0 },
-      }),
+      board: this.board,
+      tick: this.tick,
+      me: id,
+      finished: this.finished,
+      winner: this.winner,
+      fog: full ? fog.map(() => 2) : fog.slice(),
+      entities,
+      effects: this.effects.filter(
+        (e) => full || (this.vision(p, e) === 2 && (!e.from || this.vision(p, e.from) === 2)),
+      ),
+      players: this.players.map((q) =>
+        full || this.allied(id, q.id)
+          ? q
+          : {
+              ...q,
+              gold: 0,
+              timber: 0,
+              tech: [],
+              tier: 0,
+              pop: 0,
+              cap: 0,
+              fallen: [],
+              stats: { kills: 0, losses: 0, trained: 0, razed: 0, gold: 0, timber: 0 },
+            },
+      ),
     }
   }
 
@@ -223,7 +272,7 @@ export class State {
     p.defeated = true
     for (const e of this.entities.values()) if (e.owner === p.id) this.remove(e)
     this.population(p)
-    const teams = new Set(this.players.filter(q => !q.defeated).map(q => q.team))
+    const teams = new Set(this.players.filter((q) => !q.defeated).map((q) => q.team))
     if (teams.size <= 1) {
       this.finished = true
       this.winner = [...teams][0]
@@ -271,7 +320,10 @@ export class State {
     }
     if (owner) {
       this.population(owner)
-      if (victim.kind === 'hall' && !this.nearest(victim, e => e.owner === owner.id && e.kind === 'hall' && e.progress === undefined))
+      if (
+        victim.kind === 'hall' &&
+        !this.nearest(victim, (e) => e.owner === owner.id && e.kind === 'hall' && e.progress === undefined)
+      )
         this.defeat(owner)
     }
   }

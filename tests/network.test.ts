@@ -25,11 +25,18 @@ class Guest {
   ticks: number[] = []
 
   constructor(readonly socket: Client) {
-    socket.on('session', s => { this.session = s })
-    socket.on('room', r => { this.room = r })
-    listenViews(socket, s => { this.view = s; this.ticks.push(s.tick) })
-    socket.on('problem', reason => this.errors.push(reason))
-    socket.on('left', reason => this.exits.push(reason))
+    socket.on('session', (s) => {
+      this.session = s
+    })
+    socket.on('room', (r) => {
+      this.room = r
+    })
+    listenViews(socket, (s) => {
+      this.view = s
+      this.ticks.push(s.tick)
+    })
+    socket.on('problem', (reason) => this.errors.push(reason))
+    socket.on('left', (reason) => this.exits.push(reason))
   }
 
   async create(solo = false) {
@@ -61,13 +68,19 @@ async function server(grace?: number) {
   const matches = attachMatches(http, grace)
   http.listen(0, '127.0.0.1')
   await once(http, 'listening')
-  dispose.push(async () => { await matches.close() })
+  dispose.push(async () => {
+    await matches.close()
+  })
   const url = 'http://127.0.0.1:' + (http.address() as AddressInfo).port
   return async (polling = false) => {
     const socket: Client = io(url, {
-      transports: [polling ? 'polling' : 'websocket'], forceNew: true, reconnection: false,
+      transports: [polling ? 'polling' : 'websocket'],
+      forceNew: true,
+      reconnection: false,
     })
-    dispose.push(() => { socket.disconnect() })
+    dispose.push(() => {
+      socket.disconnect()
+    })
     const guest = new Guest(socket)
     await wait(() => socket.connected)
     return guest
@@ -175,16 +188,23 @@ describe('private matches over Socket.IO', () => {
     await wait(() => host.room?.seats[2]?.ready)
     host.socket.emit('start')
     await wait(() => ally.view?.tick)
-    const halls = ally.view!.entities.filter(e => e.kind === 'hall')
-    expect(halls.map(e => e.owner)).toEqual([0, 2])
-    expect(ally.view!.players.map(p => p.team)).toEqual([1, 2, 1])
-    await ally.problem(() => ally.socket.emit('order', {
-      type: 'train', id: halls[0].id, kind: 'worker',
-    }))
-    const workers = ally.view!.entities.filter(e => e.kind === 'worker')
-    await ally.problem(() => ally.socket.emit('order', {
-      type: 'hold', ids: workers.map(w => w.id),
-    }))
+    const halls = ally.view!.entities.filter((e) => e.kind === 'hall')
+    expect(halls.map((e) => e.owner)).toEqual([0, 2])
+    expect(ally.view!.players.map((p) => p.team)).toEqual([1, 2, 1])
+    await ally.problem(() =>
+      ally.socket.emit('order', {
+        type: 'train',
+        id: halls[0].id,
+        kind: 'worker',
+      }),
+    )
+    const workers = ally.view!.entities.filter((e) => e.kind === 'worker')
+    await ally.problem(() =>
+      ally.socket.emit('order', {
+        type: 'hold',
+        ids: workers.map((w) => w.id),
+      }),
+    )
     host.socket.emit('surrender')
     await wait(() => ally.view?.players[0].defeated)
     expect(ally.view!.finished).toBe(false)
@@ -217,17 +237,23 @@ describe('private matches over Socket.IO', () => {
     await host.create(true)
     host.socket.emit('start')
     await wait(() => host.view)
-    const id = host.view!.entities.find(e => e.kind === 'hall')!.id
-    const queued = () => host.view!.entities.find(e => e.id === id)!.queue!.length
+    const id = host.view!.entities.find((e) => e.kind === 'hall')!.id
+    const queued = () => host.view!.entities.find((e) => e.id === id)!.queue!.length
     // Workers can deliver resources during the test. Factor out those deposits.
     const ledger = () => {
-      const p = host.view!.players.find(p => p.id === host.view!.me)!
+      const p = host.view!.players.find((p) => p.id === host.view!.me)!
       return { gold: p.gold - p.stats.gold, timber: p.timber - p.stats.timber }
     }
     const before = ledger()
     const cost = spec(identity.faction, 'worker')
     host.socket.emit('order', {
-      type: 'train', id, kind: 'worker', gold: -1000, timber: -500, time: 0, owner: 1,
+      type: 'train',
+      id,
+      kind: 'worker',
+      gold: -1000,
+      timber: -500,
+      time: 0,
+      owner: 1,
     } as never)
     await wait(() => queued() === 1)
     expect(ledger()).toEqual({ gold: before.gold - cost.gold, timber: before.timber - cost.timber })
@@ -243,20 +269,20 @@ describe('private matches over Socket.IO', () => {
     const [host, guest] = party
     const code = await host.create()
     await Promise.all(party.slice(1).map((p, i) => p.join(code, 'Knight ' + i)))
-    expect(new Set(party.map(p => p.session!.token)).size).toBe(8)
+    expect(new Set(party.map((p) => p.session!.token)).size).toBe(8)
     const spare = await connect()
     await spare.problem(() => spare.socket.emit('join', { ...identity, code }), /full/)
     for (const p of party.slice(1)) p.socket.emit('ready', true)
-    await wait(() => host.room?.seats.length === 8 && host.room.seats.every(s => s.ready))
+    await wait(() => host.room?.seats.length === 8 && host.room.seats.every((s) => s.ready))
     host.socket.emit('start')
-    await wait(() => party.every(p => p.ticks.length >= 4))
+    await wait(() => party.every((p) => p.ticks.length >= 4))
     for (const p of party) {
       const view = p.view!
       expect(view.me).toBe(p.session!.id)
       expect(view.players).toHaveLength(8)
       expect(view.board.id).toBe('basin')
-      expect(view.players.filter(q => q.gold > 0).map(q => q.id)).toEqual([view.me])
-      expect(view.entities.filter(e => e.kind === 'hall').map(e => e.owner)).toEqual([view.me])
+      expect(view.players.filter((q) => q.gold > 0).map((q) => q.id)).toEqual([view.me])
+      expect(view.entities.filter((e) => e.kind === 'hall').map((e) => e.owner)).toEqual([view.me])
       expect(p.ticks.every((tick, i) => !i || tick > p.ticks[i - 1])).toBe(true)
     }
     await host.problem(() => host.socket.emit('kick', 1), /started/)
@@ -264,12 +290,14 @@ describe('private matches over Socket.IO', () => {
     await spare.problem(() => spare.socket.emit('join', { ...identity, code }), /started/)
     spare.socket.emit('resume', { ...host.session!, token: guest.session!.token })
     await wait(() => spare.exits.length)
-    const hall = host.view!.entities.find(e => e.kind === 'hall')!.id
+    const hall = host.view!.entities.find((e) => e.kind === 'hall')!.id
     await guest.problem(() => guest.socket.emit('order', { type: 'train', id: hall, kind: 'worker' }))
-    await host.problem(() => host.socket.emit('order', { type: 'train', id: hall, kind: '__proto__' } as never))
+    await host.problem(() =>
+      host.socket.emit('order', { type: 'train', id: hall, kind: '__proto__' } as never),
+    )
     await host.problem(() => host.socket.emit('order', null as never))
     guest.socket.disconnect()
-    await wait(() => host.room?.seats.some(s => !s.online))
+    await wait(() => host.room?.seats.some((s) => !s.online))
     spare.socket.emit('resume', guest.session!)
     await wait(() => spare.view)
     expect(spare.view!.me).toBe(guest.session!.id)
@@ -277,13 +305,13 @@ describe('private matches over Socket.IO', () => {
     await spare.problem(() => spare.socket.emit('order', { type: 'train', id: hall, kind: 'worker' }))
     party[1] = spare
     for (const p of party) {
-      const id = p.view!.entities.find(e => e.kind === 'hall')!.id
+      const id = p.view!.entities.find((e) => e.kind === 'hall')!.id
       p.socket.emit('order', { type: 'train', id, kind: 'worker' })
     }
-    await wait(() => party.every(p => p.view!.entities.find(e => e.kind === 'hall')?.queue?.length === 1))
+    await wait(() => party.every((p) => p.view!.entities.find((e) => e.kind === 'hall')?.queue?.length === 1))
     for (const p of party.slice(1)) p.socket.emit('surrender')
-    await wait(() => party.every(p => p.view?.finished))
-    expect(party.every(p => p.view!.winner === 1)).toBe(true)
-    expect(host.view!.players.filter(p => p.defeated)).toHaveLength(7)
+    await wait(() => party.every((p) => p.view?.finished))
+    expect(party.every((p) => p.view!.winner === 1)).toBe(true)
+    expect(host.view!.players.filter((p) => p.defeated)).toHaveLength(7)
   }, 12000)
 })

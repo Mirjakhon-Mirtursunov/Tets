@@ -12,24 +12,29 @@ export const MAPS: { id: MapId; name: string; size: number; maxPlayers: number }
  * IDs, including games started with gaps in the original lobby. */
 export function makeMap(config: MatchConfig) {
   const id = config.map
-  const { size } = MAPS.find(m => m.id === id)!
+  const { size } = MAPS.find((m) => m.id === id)!
   const mid = (size - 1) / 2
   const players = [...config.players].sort((a, b) => a.team - b.team)
-  const spawns: Point[] = Array.from({ length: 1 + Math.max(...players.map(p => p.id)) }, () => ({ x: 0, y: 0 }))
+  const spawns: Point[] = Array.from({ length: 1 + Math.max(...players.map((p) => p.id)) }, () => ({
+    x: 0,
+    y: 0,
+  }))
   const starts = players.map((p, i) => {
-    const t = Math.PI * (1.25 + 2 * i / players.length)
-    const dx = Math.cos(t), dy = Math.sin(t)
+    const t = Math.PI * (1.25 + (2 * i) / players.length)
+    const dx = Math.cos(t),
+      dy = Math.sin(t)
     const r = (mid - 9) / Math.max(Math.abs(dx), Math.abs(dy))
-    return spawns[p.id] = { x: Math.round(mid + dx * r), y: Math.round(mid + dy * r) }
+    return (spawns[p.id] = { x: Math.round(mid + dx * r), y: Math.round(mid + dy * r) })
   })
   const tiles: Terrain[] = []
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const a = x - mid, b = y - mid
+      const a = x - mid,
+        b = y - mid
       const radius = Math.hypot(a, b)
       let tile: Terrain = 'grass'
-      const causeway = (width: number) => Math.min(Math.abs(a), Math.abs(b)) < width ||
-        Math.abs(Math.abs(a) - Math.abs(b)) < width
+      const causeway = (width: number) =>
+        Math.min(Math.abs(a), Math.abs(b)) < width || Math.abs(Math.abs(a) - Math.abs(b)) < width
       if (id === 'crossroads') {
         // A winding ravine with three routes between bases.
         const d = a + b + Math.sin((a - b) / 3) * 1.8
@@ -45,9 +50,9 @@ export function makeMap(config: MatchConfig) {
           tile = causeway(2.7) ? 'bridge' : 'water'
         if (Math.abs(radius - 9) < 2 && !causeway(3.2)) tile = 'rock'
       }
-      if (tile === 'grass' && radius > 5 && Math.sin(x / 2.4) * Math.cos(y / 3.3) > .83) tile = 'rock'
+      if (tile === 'grass' && radius > 5 && Math.sin(x / 2.4) * Math.cos(y / 3.3) > 0.83) tile = 'rock'
       if (tile === 'grass' && (causeway(1.2) || radius < 3)) tile = 'sand'
-      if (starts.some(p => distance(p, { x, y }) <= 8.5) || radius < 4.5)
+      if (starts.some((p) => distance(p, { x, y }) <= 8.5) || radius < 4.5)
         tile = radius < 4.5 ? 'sand' : 'grass'
       tiles.push(tile)
     }

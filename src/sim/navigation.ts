@@ -3,8 +3,14 @@
 type Point = { x: number; y: number }
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const directions = [
-  [0, -1], [1, 0], [0, 1], [-1, 0],
-  [-1, -1], [1, -1], [1, 1], [-1, 1],
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
 ]
 
 /** A* with a binary heap. Reuse the grid arrays across all searches in a match. */
@@ -26,7 +32,8 @@ export class Navigation {
   }
 
   open(x: number, y: number): boolean {
-    const i = Math.round(x), j = Math.round(y)
+    const i = Math.round(x),
+      j = Math.round(y)
     return i >= 0 && j >= 0 && i < this.size && j < this.size && !this.blocked[j * this.size + i]
   }
 
@@ -46,7 +53,9 @@ export class Navigation {
 
   private pop() {
     const { heap, cost } = this
-    const index = heap[0], last = heap.pop()!, priority = cost.pop()!
+    const index = heap[0],
+      last = heap.pop()!,
+      priority = cost.pop()!
     if (heap.length) {
       let i = 0
       while (i * 2 + 1 < heap.length) {
@@ -68,9 +77,11 @@ export class Navigation {
   route(start: Point, target: Point, radius = 0.5): Point[] {
     const { size, blocked, score, from, closed } = this
     const source = Math.round(start.x) + Math.round(start.y) * size
-    const tx = target.x, ty = target.y
+    const tx = target.x,
+      ty = target.y
     const result: Point[] = []
-    let closest = source, best = Infinity
+    let closest = source,
+      best = Infinity
     this.heap.length = this.cost.length = 0
     score.fill(Infinity)
     closed.fill(0)
@@ -81,7 +92,8 @@ export class Navigation {
       const index = this.pop()
       if (closed[index]) continue
       closed[index] = 1
-      const x = index % size, y = Math.floor(index / size)
+      const x = index % size,
+        y = Math.floor(index / size)
       const d2 = (x - tx) ** 2 + (y - ty) ** 2
       if (d2 < best) {
         best = d2
@@ -90,7 +102,8 @@ export class Navigation {
       }
       for (let k = 0; k < directions.length; k++) {
         const [dx, dy] = directions[k]
-        const i = x + dx, j = y + dy
+        const i = x + dx,
+          j = y + dy
         if (i < 0 || j < 0 || i >= size || j >= size) continue
         const next = j * size + i
         if (blocked[next] || closed[next]) continue
@@ -100,12 +113,12 @@ export class Navigation {
         if (value >= score[next] - 1e-5) continue
         from[next] = index
         score[next] = value
-        const a = Math.abs(i - tx), b = Math.abs(j - ty)
+        const a = Math.abs(i - tx),
+          b = Math.abs(j - ty)
         this.add(next, value + Math.max(a, b) + (Math.SQRT2 - 1) * Math.min(a, b))
       }
     }
-    for (let i = closest; i !== source; i = from[i])
-      result.push({ x: i % size, y: Math.floor(i / size) })
+    for (let i = closest; i !== source; i = from[i]) result.push({ x: i % size, y: Math.floor(i / size) })
     return result
   }
 }
