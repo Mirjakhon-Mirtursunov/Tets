@@ -1,7 +1,8 @@
 import type { Board, Point, Terrain } from '../../model'
-import { type Brush, canvas, clamp, line, oval, path, poly, rng, toWorld } from './draw'
+import { type Brush, canvas, clamp, line, oval, path, rng, toWorld } from './draw'
 
 const CHUNK = 512
+const MARGIN = 6
 const noiseData = Float32Array.from({length:65536},rng(54073))
 function noise(x:number,y:number) {
   const u=Math.floor(x), v=Math.floor(y)
@@ -37,7 +38,9 @@ function deck(c:Brush,x:number,y:number,flip:boolean) {
  * absolute coordinates so rebuilding a discarded chunk is deterministic. */
 export class Land {
   private chunks = new Map<number,HTMLCanvasElement>()
+  private known = new Set<number>()
   private mask: HTMLCanvasElement
+  private mist: ImageData
   private fog: number[] = []
   private wet: Float32Array
   private dry: Float32Array
@@ -46,7 +49,18 @@ export class Land {
   readonly rocks: Point[]=[]
   constructor(private board: Board) {
     const {size, tiles, spawns}=board
-    this.mask=canvas(size+2,size+2)
+    const n=size+MARGIN*2
+    this.mask=canvas(n,n)
+    this.mist=this.mask.getContext('2d')!.createImageData(n,n)
+    for(let i=0;i<n*n;i++){
+      const x=i%n,y=Math.floor(i/n)
+      const cloud=noise((x-y)/7,(x+y)/5)*.6+noise((x-y)/2,(x+y)/2)*.23+noise(x/14,y/14)*.5
+      const weight=clamp(Math.min(x,y,n-x-1,n-y-1)/MARGIN,0,1)
+      this.mist.data[4*i]=9+weight*(cloud*12-6)
+      this.mist.data[4*i+1]=17+weight*(cloud*20-9)
+      this.mist.data[4*i+2]=30+weight*(cloud*27-11)
+      this.mist.data[4*i+3]=255
+    }
     this.wet=Float32Array.from(tiles,t=>+(t==='water'||t==='bridge'))
     this.dry=Float32Array.from(tiles,t=>+(t==='sand'))
     this.stone=Float32Array.from(tiles,t=>+(t==='rock'))
@@ -68,24 +82,27 @@ export class Land {
     if(fog.length===this.fog.length && !fog.some((value,i)=>this.fog[i]!==value)) return
     this.fog=fog.slice()
     const ctx=this.mask.getContext('2d')!
-    const n=this.board.size+2
-    const mask=ctx.createImageData(n,n)
-    for(let i=0;i<n*n;i++){
-      const x=i%n-1,y=Math.floor(i/n)-1
-      const v=x>=0&&x<n-2&&y>=0&&y<n-2 ? fog[x+y*(n-2)] : 0
-      mask.data[4*i]=9
-      mask.data[4*i+1]=17
-      mask.data[4*i+2]=30
-      mask.data[4*i+3]=v===2?0:v===1?161:255
+    const n=this.board.size
+    this.known.clear()
+    for(let i=0;i<fog.length;i++){
+      const x=i%n,y=Math.floor(i/n),v=fog[i]
+      const at=(x+MARGIN)+(y+MARGIN)*this.mask.width
+      this.mist.data[4*at+3]=v===2?0:v===1?161:255
+      if(v===0)continue
+      // Entirely hidden chunks can be skipped when scouting on the map.
+      // Include all four corners of the bilinear fog sample.
+      const p=toWorld({x,y})
+      for(const u of [p.x-98,p.x+98])for(const v of [p.y-50,p.y+50])
+        this.known.add(Math.floor(u/CHUNK)+Math.floor(v/CHUNK)*256)
     }
-    ctx.putImageData(mask,0,0)
+    ctx.putImageData(this.mist,0,0)
   }
 
   paintFog(c:Brush) {
     c.save()
     c.transform(48,24,-48,24,0,0)
     c.imageSmoothingEnabled=true
-    c.drawImage(this.mask,-1.5,-1.5)
+    c.drawImage(this.mask,-MARGIN-.5,-MARGIN-.5)
     c.restore()
   }
 
@@ -98,6 +115,7 @@ export class Land {
     for(let y=Math.floor(top/CHUNK);y*CHUNK<=bottom;y++){
       for(let x=Math.floor(left/CHUNK);x*CHUNK<=right;x++){
         const key=x+y*256
+        if(!this.known.has(key))continue
         const p=this.chunks.get(key) ?? this.generate(x*CHUNK,y*CHUNK)
         this.chunks.delete(key)
         this.chunks.set(key,p)

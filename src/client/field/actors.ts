@@ -19,6 +19,27 @@ export interface Actor extends Point {
   to:Point
   moving:boolean
   lift:number
+  strike?:{time:number,direction:number}
+}
+
+// The faction sheets reserve saturated royal blue for cloth, shields and
+// roof tiles. Keep their painted shadows and highlights when swapping the
+// accent at runtime. This works for duplicate factions on opposing teams.
+function livery(p:Uint8ClampedArray,owner:number) {
+  if(owner<=0)return
+  const ink=COLORS[owner]
+  const channels=[1,3,5].map(i=>parseInt(ink.slice(i,i+2),16))
+  const low=Math.min(...channels),span=Math.max(...channels)-low
+  for(let i=0;i<p.length;i+=4) {
+    const r=p[i],g=p[i+1],b=p[i+2]
+    if(!p[i+3] || b<g+14 || b<r+22 || g<r-9)continue
+    const mix=clamp((b-r-20)/49,0,1)*clamp((b-g-12)/37,0,1)
+    const bright=(r+b)*.5
+    for(let j=0;j<3;j++){
+      const tint=bright+((channels[j]-low)/span-.5)*(b-r)
+      p[i+j]+=mix*(tint-p[i+j])
+    }
+  }
 }
 
 /** Trim the transparent margins once per sheet, using the same source
@@ -26,8 +47,8 @@ export interface Actor extends Point {
 export class Atlas {
   private sprites=new Map<string,Sprite>()
   constructor(private images:Map<Faction,HTMLImageElement>,private scenery:Scenery) {}
-  get(f:Faction,k:Kind) {
-    const key=f+k
+  get(f:Faction,k:Kind,owner:number) {
+    const key=f+k+owner
     const prev=this.sprites.get(key)
     if(prev) return prev
     const sheet=this.images.get(f)
@@ -47,7 +68,11 @@ export class Atlas {
       c.fillStyle='#182033'
       c.fillText(spec(f,k).name.slice(0,2),128,155)
     }
-    const pixels=c.getImageData(0,0,256,256).data
+    const frame=c.getImageData(0,0,256,256),pixels=frame.data
+    if(owner>0) {
+      livery(pixels,owner)
+      c.putImageData(frame,0,0)
+    }
     let left=255,right=0,top=255,bottom=0
     for(let y=0;y<256;y++) for(let x=0;x<256;x++){
       if(pixels[(y*256+x)*4+3]<38) continue
@@ -57,10 +82,14 @@ export class Atlas {
       if(x>right) right=x
     }
     if(right<left || bottom<top) {left=top=0;right=bottom=255}
-    const out=canvas(right-left+1,bottom-top+1)
-    out.getContext('2d')!.drawImage(img,-left,-top)
-    const ratio=sizes[k]/Math.max(out.width,out.height)
-    const sprite={img:out,w:out.width*ratio,h:out.height*ratio}
+    const width=right-left+1,height=bottom-top+1
+    const ratio=sizes[k]/Math.max(width,height)
+    const scale=Math.min(1,ratio*1.9)
+    const out=canvas(Math.ceil(width*scale),Math.ceil(height*scale))
+    const d=out.getContext('2d')!
+    d.imageSmoothingQuality='high'
+    d.drawImage(img,left,top,width,height,0,0,out.width,out.height)
+    const sprite={img:out,w:width*ratio,h:height*ratio}
     this.sprites.set(key,sprite)
     return sprite
   }
@@ -93,12 +122,12 @@ export function actor(e:Entity,f:Faction,atlas:Atlas,prev?:Actor):Actor {
   const from=prev?{x:prev.x,y:prev.y}:to
   const moving=Math.hypot(to.x-from.x,to.y-from.y)>.8
   const flip=Math.abs(to.x-from.x)>.6?to.x<from.x : (prev?.flip ?? false)
-  let art=atlas.get(f,e.kind)
+  let art=atlas.get(f,e.kind,e.owner)
   if(e.kind==='tree') {
     const scale=.68+((e.id*43)%37)/100
     art={img:art.img,w:art.w*scale,h:art.h*scale}
   }
-  return {e,f,art,flip,moving,from,to,x:from.x,y:from.y,lift:0}
+  return {e,f,art,flip,moving,from,to,x:from.x,y:from.y,lift:0,strike:prev?.strike}
 }
 
 export function advance(a:Actor,t:number,time:number) {
@@ -130,8 +159,12 @@ export function under(c:Brush,a:Actor,bed:HTMLCanvasElement,time:number,sel:bool
   const color=COLORS[e.owner]??'#ffe084'
   if(isBuilding(e.kind)){
     c.drawImage(bed,x-r*1.24,y-r*.69,r*2.48,r*1.38)
+  }else if(e.kind==='tree'){
+    shade(c,x+3,y-4,a.art.w*.53,a.art.w*.23)
+  }else if(e.kind==='mine'){
+    shade(c,x+4,y-8,98,38)
   }else{
-    shade(c,x+5,y+3,r*1.6,r*.69)
+    shade(c,x+3,y,r*1.6,r*.69)
   }
   if(e.hero) {
     bloom(c,x,y-14,48,houses[a.f].color+'70')
@@ -147,7 +180,7 @@ export function under(c:Brush,a:Actor,bed:HTMLCanvasElement,time:number,sel:bool
   }
 }
 
-export function paintActor(c:Brush,a:Actor,time:number,hover:boolean) {
+export function paintActor(c:Brush,a:Actor,time:number,hover:boolean,ghost=false) {
   const {e,art,x,y}=a
   const t=time*.004+e.id
   const w=art.w,h=art.h
@@ -155,22 +188,28 @@ export function paintActor(c:Brush,a:Actor,time:number,hover:boolean) {
   const live=(e.owner>=0&&!building)||e.kind==='monster'
   const tree=e.kind==='tree'
   const work=e.order==='gather'||e.order==='build'||e.order==='repair'
+  const strike=a.strike?Math.sin(Math.PI*clamp((time-a.strike.time)/270,0,1))*a.strike.direction:0
   const swing=work&&!a.moving?Math.sin(t*2.8)*.15:0
   const bob=live&&!a.moving?1+.018*Math.sin(t):1
   c.save()
   c.translate(x,y-a.lift)
+  if(live&&strike){
+    c.translate(strike*8,0)
+    c.rotate(strike*.19)
+  }
   if(live&&a.flip || tree&&e.id%2===1)c.scale(-1,1)
   if(tree)c.transform(1,0,Math.sin(t*.48)*.015,1,0,0)
   if(live)c.rotate(swing+(a.moving?.048*Math.sin(t*3.6):0))
   const rise=e.progress===undefined?1:.28+.72*e.progress
-  const foot=building?Math.min(26,h*.15):tree?7:e.kind==='mine'?19:4
-  c.globalAlpha=e.progress===undefined?1:.62+e.progress*.38
+  const foot=building?Math.min(26,h*.15):tree?13:e.kind==='mine'?24:5
+  c.globalAlpha=ghost?.74:e.progress===undefined?1:.62+e.progress*.38
   if(hover){
     c.shadowBlur=9
     c.shadowColor='#fff9a0'
   }
   c.drawImage(art.img,-w/2,foot-h*bob*rise,w,h*bob*rise)
   c.restore()
+  if(ghost)return
   if(building) {
     const r=radius(a)
     flag(c,x+r*.64,y-47,COLORS[e.owner],time+e.id*10)
@@ -278,7 +317,7 @@ export function cursor(c:Brush,mode:string,pos:Point,view:View,atlas:Atlas,hero?
     const outline=[x,y-u/2,x+u,y,x,y+u/2,x-u,y,x,y-u/2]
     poly(c,valid?'#5de6a870':'#f6554b99',...outline)
     line(c,valid?'#beffcc':'#ff8b7c',2,...outline)
-    const a=atlas.get(f,kind)
+    const a=atlas.get(f,kind,view.me)
     c.globalAlpha=.58
     c.drawImage(a.img,x-a.w/2,y-a.h*.85,a.w,a.h)
     c.globalAlpha=1

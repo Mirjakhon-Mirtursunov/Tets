@@ -30,6 +30,7 @@ const limit=(p:Point,n:number)=>({x:clamp(p.x,0,n-1),y:clamp(p.y,0,n-1)})
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y)
 const troop=(a:Actor)=>a.e.owner>=0&&!isBuilding(a.e.kind)
 const byDepth=(a:Point,b:Point)=>a.y-b.y
+const overlayOpen=()=>!!document.getElementById('modal')?.childElementCount
 
 /** The scene owns the Phaser camera, resizing, asset lifecycle and clock.
  * Pointer capture is scoped to the field and the overview so dragging or
@@ -148,6 +149,18 @@ class Session {
     this.actors=next
     if(this.lastTick!==view.tick) {
       this.flashes.push(...view.effects.map(e=>({...e,born:now})))
+      // A background tab may still receive snapshots while animation is suspended.
+      if(this.flashes.length>256)this.flashes=this.flashes.slice(-256)
+      for(const e of view.effects) {
+        if(!e.from||!['hit','shot','siege','spell'].includes(e.type))continue
+        const from=e.from
+        const source=view.entities.find(unit=>unit.owner===e.owner&&distance(unit,from)<.28)
+        if(!source)continue
+        const a=next.get(source.id)!
+        const direction=Math.sign(toWorld(e).x-a.to.x)||1
+        a.strike={time:now,direction}
+        a.flip=direction<0
+      }
       this.lastTick=view.tick
     }
   }
@@ -175,6 +188,11 @@ class Session {
 
   pan(dt:number) {
     if(!this.center||!this.view||!this.cam)return
+    if(overlayOpen()) {
+      this.keys.clear()
+      this.cursor=undefined
+      this.press=undefined
+    }
     const {width,height}=this.cam
     let x=+this.keys.has('ArrowRight')-+this.keys.has('ArrowLeft')
     let y=+this.keys.has('ArrowDown')-+this.keys.has('ArrowUp')
@@ -311,7 +329,7 @@ class Session {
         this.focus(this.overview.at(e.clientX,e.clientY))
     },opt)
     window.addEventListener('keydown',e=>{
-      if(!e.key.startsWith('Arrow')||e.altKey||e.metaKey||e.ctrlKey)return
+      if(!e.key.startsWith('Arrow')||e.altKey||e.metaKey||e.ctrlKey||overlayOpen())return
       if((e.target as HTMLElement)?.matches?.('input,select,textarea,[contenteditable]'))return
       e.preventDefault()
       this.keys.add(e.key)
@@ -341,32 +359,38 @@ class Session {
     }
     this.surface!.style.cursor=this.press?.pan?'grabbing':this.mode?'crosshair':hover?'pointer':'default'
     const scenery=this.scenery!
-    const rocks=this.land.rocks.map(toWorld).filter(visible).sort(byDepth)
-    let rock=0
-    const drawRocks=(until:number)=>{
-      while(rock<rocks.length&&rocks[rock].y<until){
-        const r=rocks[rock++]
-        c.drawImage(scenery.sprite('rock',Math.abs(r.x/48+r.y/24)),r.x-80,r.y-127)
-      }
+    const {fog,board}=this.view
+    const vision=(p:Point)=>fog[Math.round(p.x)+Math.round(p.y)*board.size]
+    const rocks=this.land.rocks.filter(p=>vision(p)>0).map(toWorld).filter(visible).sort(byDepth)
+    for(const r of rocks)c.drawImage(scenery.sprite('rock',Math.abs(r.x/48+r.y/24)),r.x-80,r.y-127)
+    // Fog follows the ground, not the tops of towers. Paint remembered
+    // resources beneath it and visible units above it, even on the map rim.
+    const foreground:Actor[]=[]
+    for(const a of this.shown){
+      if(a.e.owner<0&&vision(a.e)!==2) {
+        under(c,a,this.bed,time,false,false)
+        paintActor(c,a,time,false)
+      }else foreground.push(a)
     }
-    for(const a of this.shown)under(c,a,this.bed,time,this.selected.has(a.e.id),a===hover)
+    this.land.paintFog(c)
+    for(const a of foreground)under(c,a,this.bed,time,this.selected.has(a.e.id),a===hover)
     const behind:Actor[]=[]
-    for(const a of this.shown) {
-      drawRocks(a.y)
+    const obstructions=foreground.filter(a=>!troop(a))
+    for(const a of foreground) {
       paintActor(c,a,time,a===hover)
-      if(troop(a) && this.shown.some(b=>!troop(b)&&b.y>a.y&&b.y-a.y<b.art.h*.8&&Math.abs(b.x-a.x)<b.art.w*.45))behind.push(a)
+      if(troop(a) && obstructions.some(b=>b.y>a.y&&b.y-a.y<b.art.h*.8&&Math.abs(b.x-a.x)<b.art.w*.45))behind.push(a)
     }
-    drawRocks(Infinity)
     // Ghosted silhouettes keep workers accessible behind tall buildings.
-    for(const a of behind) {
-      c.save()
-      c.globalAlpha=.72
-      c.drawImage(a.art.img,a.x-a.art.w/2,a.y-a.lift-a.art.h,a.art.w,a.art.h)
-      c.restore()
-    }
+    for(const a of behind)paintActor(c,a,time,a===hover,true)
+    const radius=Math.hypot(width,height)*.5
+    const wash=c.createRadialGradient(x,y-height*.13,0,x,y,radius)
+    wash.addColorStop(0,'#ffd4870c')
+    wash.addColorStop(.55,'#395d5e0e')
+    wash.addColorStop(1,'#00172c95')
+    c.fillStyle=wash
+    c.fillRect(left,top,width,height)
     for(const a of this.shown)status(c,a,this.selected.has(a.e.id),a===hover)
     this.flashes=this.flashes.filter(f=>effect(c,f,time))
-    this.land.paintFog(c)
     if(this.marker)mark(c,this.marker,time)
     if(this.mode&&this.cursor){
       const hero=[...this.selected].map(id=>this.actors.get(id)).find(a=>a?.e.hero)
