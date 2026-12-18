@@ -20,10 +20,11 @@ export interface Memory {
   enemy?: number
   work: number
   source?: number
-  harvest?: "gold" | "timber"
+  harvest?: 'gold' | 'timber'
   cargo?: { type: 'gold' | 'timber'; amount: number }
   resume?: number
-  stuck?: number
+  lastHit?: number
+  shots?: number
 }
 
 export class State {
@@ -176,8 +177,10 @@ export class State {
       for (let i = 0; i < fog.length; i++) if (fog[i] === 2) fog[i] = 1
     for (const e of this.entities.values()) {
       if (e.owner < 0) continue
-      const fog = this.fog.get(this.seats.get(e.owner)!.team)!
-      const r = e.progress !== undefined ? 2 : this.info(e).sight
+      const owner = this.seats.get(e.owner)!
+      const fog = this.fog.get(owner.team)!
+      const keenSight = e.kind === 'tower' && owner.faction === 'vale' ? 4 : 0
+      const r = e.progress !== undefined ? 2 : this.info(e).sight + keenSight
       const x = Math.round(e.x), y = Math.round(e.y)
       for (let j = Math.max(0, y - Math.floor(r)); j <= Math.min(size - 1, y + r); j++) {
         const span = Math.floor(Math.sqrt(r * r - (j - y) ** 2))
@@ -199,8 +202,8 @@ export class State {
       const visible = this.vision(p, e)
       if (full || this.allied(id, e.owner)) entities.push(e)
       else if (visible === 2 || (visible && (resource(e) || e.kind === 'merchant'))) {
-        // Opponents may see a location and health bar, never production plans,
-        // orders, hidden targets or another team's destinations.
+        // The renderer uses visible activities for work animations. Keep
+        // production plans, hidden targets and destinations private.
         const { queue, target, destination, ...publicInfo } = e
         entities.push(publicInfo)
       }

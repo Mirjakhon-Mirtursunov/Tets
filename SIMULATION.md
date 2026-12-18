@@ -1,6 +1,6 @@
 # Crownfall simulation
 
-The server owns one `Game` per running match. The browser sends orders and draws team-specific snapshots. The engine runs independently of the renderer, wall-clock time, sockets and sound. Run `npx vitest run tests/sim.test.ts` to exercise it with no server or browser.
+The server owns one `Game` per running match. The browser sends orders and draws team-specific snapshots. The engine runs independently of the renderer, wall-clock time, sockets and sound. Run `npx vitest run tests/sim*.test.ts` to exercise it with no server or browser.
 
 ## Entry points
 
@@ -34,6 +34,17 @@ The simulation uses a fixed 10 ticks per second. Tile centers have integer coord
 - Heroes within 10 tiles of an allied kill gain experience up to level 10. Wild ogres award 110 gold to the killer and 75 experience to each eligible hero. A hero gains 70 maximum health, 20 maximum mana and five attack damage per level. The ultimate unlocks at level 3. A fallen hero can be recruited again with retained level, experience and equipment.
 - The merchant sells equipment within four tiles. Heroes have four inventory slots. Gear applies passively, and an elixir consumes one slot until used.
 - Losing the last **completed** hall or surrendering eliminates a player. An unfinished expansion cannot save a player. A team wins when it is the last surviving team.
+
+## Signature units and structures
+
+These passives are available without research. A structure must be complete for its passive to work. Secondary hits apply the target's own armor and cannot trigger additional attacks.
+
+| House | Structure | Troop |
+| --- | --- | --- |
+| Verdant Court | A Briar Post sees 14 tiles instead of 10. Its firing range is unchanged. | Every third Longbow shot sends a second arrow at half power to another visible enemy within 2.5 tiles of the target and within firing range. |
+| Ember Pact | A Brass Keep restores 4 health per second after eight seconds without damage. | A Ram Cannon deals 35% of its attack power to other enemy ground troops within two tiles of the impact. The building damage multiplier applies to the main hit only. |
+| Tideborn | A Tide Shrine grants allied heroes within six tiles 4 extra mana per second. Overlapping shrines provide one bonus. | A Tidecaller also restores half the main heal to up to two other injured allies within three tiles of the recipient. Deep Current doubles all three heals. |
+| Umbral Host | Dusk Eye hits halve target troop damage for three seconds. A longer curse keeps its duration. | Fellwings remove up to eight mana from a hero on each hit. |
 
 ## Bot strategy
 
