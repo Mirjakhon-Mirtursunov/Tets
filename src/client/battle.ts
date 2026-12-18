@@ -1,5 +1,5 @@
 import { BUILDINGS, COLORS, houses, isBuilding, spec } from '../catalog'
-import type { Action, Building, Command, Entity, Item, Kind, Player, Point, Tech, Unit, View } from '../model'
+import type { Action, Building, Command, Entity, Item, Player, Point, Tech, Unit, View } from '../model'
 import type {Room} from '../protocol'
 import { settings, sound } from './audio'
 import { createField, type Field } from './field'
@@ -30,13 +30,23 @@ export class Battle {
   private recallAt=0
   private lastGroup=''
   private written=new Map<string,string>()
+  private tooltipEnabled=false
 
   constructor(private v:View,private send:(c:Command)=>void) {
     $('#app').innerHTML=layout()
     this.field=createField($('#field'),$('#mini'),ids=>this.pick(ids),
       (p,t)=>this.issue(p,t),(_,id)=>{this.hovering=id;this.hint()},()=>this.cancel())
     this.field.edgePan(settings.edge)
+    // The cursor starts where Start battle was. Only show prices after the
+    // player has actually moved into the command area.
+    $('.hud').addEventListener('pointermove',e=>{
+      if(this.tooltipEnabled)return
+      this.tooltipEnabled=true
+      const target=(e.target as HTMLElement).closest<HTMLElement>('[data-tip]')
+      $('#tip').innerHTML=target?.dataset.tip??''
+    })
     $('.hud').addEventListener('pointerover',e=>{
+      if(!this.tooltipEnabled)return
       const target=(e.target as HTMLElement).closest<HTMLElement>('[data-tip]')
       $('#tip').innerHTML=target?.dataset.tip??''
     })
@@ -49,9 +59,10 @@ export class Battle {
     const element=$(selector)
     element.innerHTML=html
     this.written.set(selector,html)
-    if(selector==='#palette'||selector==='#info') {
-      const active=element.querySelector<HTMLElement>('[data-tip]:hover')
-      if(active)$('#tip').innerHTML=active.dataset.tip!
+    if(this.tooltipEnabled&&(selector==='#palette'||selector==='#info')) {
+      const active=document.querySelector<HTMLElement>('.hud [data-tip]:hover')
+      const text=active?.dataset.tip??''
+      if($('#tip').innerHTML!==text)$('#tip').innerHTML=text
     }
   }
   private get ids(){return this.selected.map(e=>e.id)}

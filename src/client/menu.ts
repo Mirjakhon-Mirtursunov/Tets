@@ -61,7 +61,7 @@ export function lobby(r:Room, id:number) {
  const teamNumbers=Array.from({length:8},(_,i)=>String(i+1))
  $('#app').innerHTML=`<div class="screen"><section class="panel lobby">
    <header>${btn('leave','Back','ArrowLeft','plain')}<h2>${r.solo?'Skirmish':'Private Room'}</h2>
-   ${r.solo?btn('guide','Guide','BookOpen','plain'):btn('copy',r.code,'Copy','code','Copy invite link')}</header>
+   ${r.solo?btn('guide','Guide','BookOpen','plain'):btn('copy',r.code,'Copy','code','Copy invitation')}</header>
    <div class="setup">
     <aside><h3>Choose your house</h3>
      <div class="houses">${FACTIONS.map(k=>`<button data-act="faction:${k}" aria-label="${houses[k].name}" aria-pressed="${f===k}" title="${houses[k].name}">${art(k,'hero1')}</button>`).join('')}</div>
@@ -100,7 +100,8 @@ export function guide(f:Faction) {
  <p>Your four workers start gathering. Select one with <kbd>W</kbd>, then choose <b>${name('barracks')}</b> and click open ground. Assign extra workers with a right-click to finish faster.</p>
  <p>Train troops there. Build a <b>${name('house')}</b> for 10 more population. Upgrade your headquarters for magic, siege weapons and a second hero at tier 2, then flying units at tier 3.</p>
  <h3>${icon('Crown')} Command heroes</h3>
- <p>Fight near wild ogres to earn gold and experience. Use <kbd>Q</kbd> to aim a spell, or <kbd>R</kbd> for an ultimate at level 3. Visit the merchant in the center to buy equipment. Revive fallen heroes at your headquarters.</p></section>
+ <p>Slay ogres for gold and experience. Use <kbd>Q</kbd> to aim a spell, or <kbd>R</kbd> for an ultimate at level 3. Trade equipment at the center merchant. Revive fallen heroes at your headquarters.</p>
+ <p>Colored diamonds on the minimap mark unscouted enemy starting positions.</p></section>
  <section><h3>${icon('Swords')} Field controls</h3>
  ${[
  ['Left-click / drag','Select one / many'],['Shift + click','Change selection'],['Right-click','Move, attack, gather or repair'],['A + click','Attack along a route'],['P / H / S','Patrol, hold or stop'],['Ctrl or ⌘ + 1–9','Save a control group'],['1–9 / twice','Recall / center group'],['W / F / Space','Worker / army / base'],['F1 / F2','Focus heroes'],['Arrows / middle drag','Pan camera'],['Scroll','Zoom'],['Minimap','Navigate or right-click to order'],['Esc','Cancel targeting or open menu']

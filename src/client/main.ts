@@ -23,7 +23,7 @@ function status() {
 }
 function menu() {
  home();status()
- if(invited&&(!session||session.code!==invited)){multiplayer(invited);invited=''}
+ if(invited&&!session){multiplayer(invited);invited=''}
 }
 function teardown() {
  battle?.destroy()
@@ -135,14 +135,20 @@ async function action(act:string){
   case 'faction':net.emit('configure',{id,faction:val as Faction});break
   case 'start':net.emit('start');break
   case 'copy':
-    try{await navigator.clipboard.writeText(location.origin+'/?room='+room!.code);notice('Invite link copied.')}
+    try{
+      const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname)
+      await navigator.clipboard.writeText(local?room!.code:location.origin+'/?room='+room!.code)
+      notice(local?'Code copied. Friends need the server’s network address.':'Invite link copied.')
+    }
     catch{notice('Share room code '+room!.code)}
     break
   case 'leave': net.emit('leave');break
   case 'close':close();break
   case 'menu':gameMenu();break
   case 'resume':resume();break
-  case 'guide':modalPage='guide';guide(faction);break
+  case 'guide':
+    if(room?.solo&&room.phase==='playing'&&!inMenu){inMenu=true;net.emit('pause',true)}
+    modalPage='guide';guide(faction);break
   case 'options':modalPage='options';optionsMenu();break
   case 'toggle':
     toggle(val as keyof typeof settings)
@@ -168,7 +174,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(!room)menu()
  if(modalPage==='options'&&modalOpen())optionsMenu()
 })
-document.addEventListener('pointerdown',unlock,{once:true})
+document.addEventListener('pointerdown',unlock)
 document.addEventListener('click',e=>{
  const b=(e.target as Element)?.closest<HTMLButtonElement>('button[data-act]')
  if(!b)return

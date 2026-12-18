@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { networkInterfaces } from 'node:os'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import sirv from 'sirv'
@@ -35,4 +37,15 @@ attachMatches(http)
 http.listen(port, host || '0.0.0.0', () => {
   const local = !host || host === '0.0.0.0' ? '127.0.0.1' : host
   console.log(`Crownfall at http://${local}:${port} (listening on ${host || '0.0.0.0'})`)
+  if (host === '0.0.0.0' || !host) {
+    for (const entry of Object.values(networkInterfaces()).flat()) {
+      if (entry?.family === 'IPv4' && !entry.internal)
+        console.log(`Network address: http://${entry.address}:${port}`)
+    }
+  }
+  if (args.includes('--open') && process.platform === 'darwin') {
+    execFile('open', [`http://127.0.0.1:${port}`], error => {
+      if (error) console.log('Open the local address above in your browser.')
+    })
+  }
 })
