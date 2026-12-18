@@ -4,6 +4,8 @@ One host runs a Node process. It serves the browser game and runs every match, i
 
 ## Run on this machine
 
+**Mac shortcuts.** With Node and npm installed, open `Play Crownfall.command` to listen on loopback only. Open `Host on LAN.command` on a trusted network to start a separate match server on port 3001. The LAN shortcut listens on all interfaces. Share the network address printed by that second terminal and create the lobby there. Use a reachable address ending in `:3001`. The two processes have separate lobbies. Both shortcuts run the production build before starting, and reuse an existing Crownfall server on their own port when possible.
+
 Install Node.js 22.12 or newer and npm on the host. Run these commands from the repository root.
 
 ```sh
@@ -20,6 +22,8 @@ For local development, run `npm run dev` after `npm ci`. Open [the development g
 | --- | --- | --- |
 | `npm start` | `0.0.0.0` | 3000 |
 | `npm run dev` | `127.0.0.1` | 5173 |
+| `Play Crownfall.command` | `127.0.0.1` | 3000 |
+| `Host on LAN.command` | `0.0.0.0` | 3001 |
 
 Set `HOST` and `PORT` in the process environment to override these values. Command-line arguments take priority. For example, `npm start -- --host 127.0.0.1 --port 8080` listens only on the host's loopback address.
 

@@ -32,7 +32,7 @@ The simulation uses a fixed 10 ticks per second. Tile centers have integer coord
 - A hall supports 18 population and a house adds 10. Tier 2 unlocks the spire, workshop, second hero and research. Tier 3 unlocks flight. See `src/catalog.ts` for the exact prices, faction bonuses, equipment and spell values.
 - Attack orders on the ground engage nearby enemies en route. Move orders ignore combat. Hold restricts attacks to current range. Patrol alternates between the starting point and destination. Stop clears the route and returns troops to normal defense. Melee units cannot hit aircraft. Mages share an attack and healing cooldown. Siege weapons deal double damage to buildings.
 - Heroes within 10 tiles of an allied kill gain experience up to level 10. Wild ogres award 110 gold to the killer and 75 experience to each eligible hero. A hero gains 70 maximum health, 20 maximum mana and five attack damage per level. The ultimate unlocks at level 3. A fallen hero can be recruited again with retained level, experience and equipment.
-- The merchant sells equipment within four tiles. Heroes have four inventory slots. Gear applies passively, and an elixir consumes one slot until used.
+- The merchant sells equipment within four tiles. Heroes have four inventory slots. Gear applies passively, and an elixir consumes one slot until used. At a nearby merchant, the shop can buy back one owned item at half price rounded down. A sale removes the item before crediting gold.
 - Losing the last **completed** hall or surrendering eliminates a player. An unfinished expansion cannot save a player. A team wins when it is the last surviving team.
 
 ## Signature units and structures
