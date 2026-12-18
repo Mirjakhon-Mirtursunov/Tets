@@ -1,6 +1,11 @@
 {
-  "name": "crownfall-rts", "version": "1.0.0", "private": true, "type": "module",
-  "engines": {"node": ">=22.12.0"},
+  "name": "crownfall-rts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "tsx src/server/index.ts --dev",
     "start": "tsx src/server/index.ts",
@@ -9,9 +14,20 @@
     "test:browser": "tsx tests/browser.e2e.ts"
   },
   "dependencies": {
-    "phaser":"^3.90.0","socket.io":"^4.8.1","socket.io-client":"^4.8.1","sirv":"^3.0.1","tsx":"^4.20.0"
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
+    "lucide": "^1.94.0",
+    "phaser": "^3.90.0",
+    "sirv": "^3.0.1",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "tsx": "^4.20.0"
   },
   "devDependencies": {
-    "@types/node":"^22.15.0","typescript":"~5.9.2","vite":"^7.0.0","vitest":"^3.2.4","playwright":"^1.55.0"
+    "@types/node": "^22.15.0",
+    "playwright": "^1.55.0",
+    "typescript": "~5.9.2",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.4"
   }
 }
